@@ -6,6 +6,8 @@ import { assertItemTransition } from '../../../shared/state-machines/item.sm';
 import { ApiError } from '../../../shared/utils/ApiError';
 import { paginate, parsePagination } from '../../../shared/utils/paginate';
 import { withTransaction } from '../../../shared/utils/withTransaction';
+import { User } from '../../auth/user.model';
+import { invalidateDashboardCache } from '../../dashboard/dashboard.service';
 import { LostFoundItem } from '../items/lostFoundItem.model';
 import {
   itemValueFields,
@@ -72,6 +74,11 @@ export interface SerializedMatch {
 const PUBLIC_ITEM_SELECT =
   'reportNumber reportType itemTitle itemTitleAr description descriptionAr category color colorAr brand brandAr locationDetails locationDetailsAr occurrenceDate images status locationId +estimatedValueEGP +valueSource +valueAdjustedBy +valueAdjustedAt';
 
+// DB-08: list endpoints embed only the summary fields, never the 4000-char
+// free-text descriptions.
+const LIST_PUBLIC_ITEM_SELECT =
+  'reportNumber reportType itemTitle itemTitleAr category color colorAr brand brandAr locationDetails locationDetailsAr occurrenceDate images status locationId +estimatedValueEGP +valueSource +valueAdjustedBy +valueAdjustedAt';
+
 const LOCATION_POPULATE = {
   path: 'locationId',
   select: 'buildingName buildingNameAr floor floorAr room roomAr locationType',
@@ -86,6 +93,18 @@ const LOST_ITEM_POPULATE = {
 const FOUND_ITEM_POPULATE = {
   path: 'foundItemId',
   select: PUBLIC_ITEM_SELECT,
+  populate: LOCATION_POPULATE,
+};
+
+const LIST_LOST_ITEM_POPULATE = {
+  path: 'lostItemId',
+  select: LIST_PUBLIC_ITEM_SELECT,
+  populate: LOCATION_POPULATE,
+};
+
+const LIST_FOUND_ITEM_POPULATE = {
+  path: 'foundItemId',
+  select: LIST_PUBLIC_ITEM_SELECT,
   populate: LOCATION_POPULATE,
 };
 
@@ -185,8 +204,8 @@ export async function listMatches(
 
   const [documents, total] = await Promise.all([
     ItemMatch.find(filter)
-      .populate(LOST_ITEM_POPULATE)
-      .populate(FOUND_ITEM_POPULATE)
+      .populate(LIST_LOST_ITEM_POPULATE)
+      .populate(LIST_FOUND_ITEM_POPULATE)
       .populate(REVIEWER_POPULATE)
       .sort({ score: -1, createdAt: -1 })
       .skip((page - 1) * limit)
@@ -202,20 +221,25 @@ async function dismissMatch(
   actor: MatchActor,
   id: string,
 ): Promise<SerializedMatch> {
-  const match = await ItemMatch.findById(id);
+  const match = await ItemMatch.findOneAndUpdate(
+    { _id: id, status: 'SUGGESTED' },
+    {
+      $set: {
+        status: 'DISMISSED',
+        reviewedBy: new Types.ObjectId(actor.id),
+        reviewedAt: new Date(),
+      },
+    },
+    { new: true },
+  );
 
   if (!match) {
-    throw ApiError.notFound('Match suggestion not found', 'matchNotFound');
-  }
-
-  if (match.status !== 'SUGGESTED') {
+    const existing = await ItemMatch.findById(id).select('_id status').lean();
+    if (!existing) {
+      throw ApiError.notFound('Match suggestion not found', 'matchNotFound');
+    }
     throw ApiError.conflict('Only suggested matches can be reviewed', 'suggestedMatchesOnlyReview');
   }
-
-  match.status = 'DISMISSED';
-  match.reviewedBy = new Types.ObjectId(actor.id);
-  match.reviewedAt = new Date();
-  await match.save();
 
   await logActivity({
     actorId: actor.id,
@@ -227,6 +251,7 @@ async function dismissMatch(
     metadata: { lostItemId: match.lostItemId.toString(), foundItemId: match.foundItemId.toString() },
   });
 
+  invalidateDashboardCache();
   return loadMatchById(id);
 }
 
@@ -234,7 +259,7 @@ async function confirmMatch(
   actor: MatchActor,
   id: string,
 ): Promise<SerializedMatch> {
-  return withTransaction(async (session) => {
+  const result = await withTransaction(async (session) => {
     const match = await ItemMatch.findById(id).session(session);
 
     if (!match) {
@@ -257,15 +282,39 @@ async function confirmMatch(
     assertItemTransition(lost.status, 'MATCH_CONFIRMED', 'LOST_FOUND_MANAGER');
     assertItemTransition(found.status, 'MATCH_CONFIRMED', 'LOST_FOUND_MANAGER');
 
+    const updatedMatch = await ItemMatch.findOneAndUpdate(
+      { _id: match._id, status: 'SUGGESTED' },
+      {
+        $set: {
+          status: 'CONFIRMED',
+          reviewedBy: new Types.ObjectId(actor.id),
+          reviewedAt: new Date(),
+        },
+      },
+      { new: true, session },
+    );
+    if (!updatedMatch) {
+      throw ApiError.conflict(
+        'Only suggested matches can be reviewed',
+        'suggestedMatchesOnlyReview',
+      );
+    }
+
     lost.status = 'MATCH_CONFIRMED';
     found.status = 'MATCH_CONFIRMED';
     await lost.save({ session });
     await found.save({ session });
 
-    match.status = 'CONFIRMED';
-    match.reviewedBy = new Types.ObjectId(actor.id);
-    match.reviewedAt = new Date();
-    await match.save({ session });
+    const lostReporter = await User.findById(lost.reporterId)
+      .select('role')
+      .session(session)
+      .lean();
+    const reporterIsStaff =
+      lostReporter?.role === 'LOST_FOUND_MANAGER' ||
+      lostReporter?.role === 'SUPER_ADMIN';
+    const linkUrl = reporterIsStaff
+      ? `/lost-found/items/${found._id.toString()}`
+      : `/lost-found/claims/new?itemId=${found._id.toString()}&linkedLostItemId=${lost._id.toString()}`;
 
     await notify(
       [lost.reporterId],
@@ -278,7 +327,7 @@ async function confirmMatch(
         params: { code: lost.reportNumber },
         relatedEntityType: 'ItemMatch',
         relatedEntityId: match._id,
-        linkUrl: `/lost-found/claims/new?itemId=${found._id.toString()}&linkedLostItemId=${lost._id.toString()}`,
+        linkUrl,
       },
       session,
     );
@@ -304,6 +353,9 @@ async function confirmMatch(
 
     return loadMatchById(id, session);
   });
+
+  invalidateDashboardCache();
+  return result;
 }
 
 export async function reviewMatch(

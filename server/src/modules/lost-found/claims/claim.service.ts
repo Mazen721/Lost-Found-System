@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   Types,
   type ClientSession,
@@ -5,20 +6,28 @@ import {
   type HydratedDocument,
 } from 'mongoose';
 import type { ClaimStatus, ItemStatus, Role } from '../../../config/constants';
+import { env } from '../../../config/env';
 import { nextNumber } from '../../../shared/services/counter.service';
 import { logActivity } from '../../../shared/services/activityLog.service';
 import { notify } from '../../../shared/services/notification.service';
+import {
+  getSignedEvidenceUrl,
+  resolvePrivateUploadPath,
+} from '../../../shared/services/upload.service';
+import { Notification } from '../../../shared/models/Notification.model';
 import type { ImageAsset } from '../../../shared/schemas/image.schema';
 import { assertClaimTransition } from '../../../shared/state-machines/claim.sm';
 import { assertItemTransition } from '../../../shared/state-machines/item.sm';
 import { ApiError } from '../../../shared/utils/ApiError';
 import { paginate, parsePagination } from '../../../shared/utils/paginate';
 import { withTransaction } from '../../../shared/utils/withTransaction';
+import { invalidateDashboardCache } from '../../dashboard/dashboard.service';
 import { User } from '../../auth/user.model';
 import {
   LostFoundItem,
   type ILostFoundItem,
 } from '../items/lostFoundItem.model';
+import { ItemMatch } from '../matches/itemMatch.model';
 import {
   itemValueFields,
   toPublicItem,
@@ -106,7 +115,7 @@ export interface SerializedClaim {
   claimDescription: string;
   claimDescriptionAr?: string;
   identifyingDetailsProvided: string;
-  supportingEvidence: ImageAsset[];
+  supportingEvidence: Array<{ url: string }>;
   verificationNotes?: string;
   verificationNotesAr?: string;
   rejectionReason?: string;
@@ -131,27 +140,126 @@ const CLAIMABLE_ITEM_STATUSES: readonly ItemStatus[] = [
   'CLAIM_UNDER_REVIEW',
 ];
 
+const ACTIVE_CLAIM_STATUSES: readonly ClaimStatus[] = [
+  'PENDING_REVIEW',
+  'UNDER_VERIFICATION',
+  'APPROVED',
+];
+
 const LINKABLE_LOST_STATUSES: readonly ItemStatus[] = ['OPEN', 'MATCH_CONFIRMED'];
+
+export const EVIDENCE_URL_TTL_SECONDS = 15 * 60;
+const EVIDENCE_URL_PREFIX = '/api/v1/lost-found/claims';
+const LOCAL_PRIVATE_PREFIX = 'local-private:';
 
 const PUBLIC_ITEM_SELECT =
   'reportNumber reportType itemTitle itemTitleAr description descriptionAr category color colorAr brand brandAr locationDetails locationDetailsAr occurrenceDate images status locationId';
+
+const LIST_PUBLIC_ITEM_SELECT =
+  'reportNumber reportType itemTitle itemTitleAr category color colorAr brand brandAr locationDetails locationDetailsAr occurrenceDate images status locationId';
 
 // Staff-only (spec 008): the value fields are select:false on the item
 // model, so they are fetched only under the manager populate — never add
 // them to PUBLIC_ITEM_SELECT, which student claim views also use.
 const MANAGER_ITEM_SELECT = `${PUBLIC_ITEM_SELECT} +privateIdentificationDetails ${VALUE_FIELDS_SELECT}`;
+const LIST_MANAGER_ITEM_SELECT = `${LIST_PUBLIC_ITEM_SELECT} +privateIdentificationDetails ${VALUE_FIELDS_SELECT}`;
 
 const LOCATION_POPULATE = {
   path: 'locationId',
   select: 'buildingName buildingNameAr floor floorAr room roomAr locationType',
 };
 
-function itemPopulate(path: string, includeManagerFields = false) {
+function itemPopulate(path: string, includeManagerFields = false, compact = false) {
+  const select = compact
+    ? includeManagerFields
+      ? LIST_MANAGER_ITEM_SELECT
+      : LIST_PUBLIC_ITEM_SELECT
+    : includeManagerFields
+      ? MANAGER_ITEM_SELECT
+      : PUBLIC_ITEM_SELECT;
   return {
     path,
-    select: includeManagerFields ? MANAGER_ITEM_SELECT : PUBLIC_ITEM_SELECT,
+    select,
     populate: LOCATION_POPULATE,
   };
+}
+
+function activeClaimKeyFor(itemId: Types.ObjectId | string, claimantId: Types.ObjectId | string): string {
+  return `${itemId.toString()}:${claimantId.toString()}`;
+}
+
+function isActiveClaimDuplicate(error: unknown): boolean {
+  const candidate = error as {
+    code?: number;
+    keyPattern?: Record<string, unknown>;
+    keyValue?: Record<string, unknown>;
+    message?: string;
+  } | null;
+  return Boolean(
+    candidate &&
+      candidate.code === 11_000 &&
+      (candidate.keyPattern?.activeClaimKey ||
+        candidate.keyValue?.activeClaimKey ||
+        candidate.message?.includes('activeClaimKey')),
+  );
+}
+
+function signLocalEvidenceUrl(claimId: string, index: number): string {
+  const exp = Math.floor(Date.now() / 1000) + EVIDENCE_URL_TTL_SECONDS;
+  const signature = createHmac('sha256', env.JWT_SECRET)
+    .update(`${claimId}:${index}:${exp}`)
+    .digest('hex');
+  return `${EVIDENCE_URL_PREFIX}/${claimId}/evidence/${index}?exp=${exp}&sig=${signature}`;
+}
+
+/**
+ * Verifies a short-lived HMAC-SHA256 evidence URL signature using
+ * timingSafeEqual. Missing, malformed, expired or forged signatures fail.
+ */
+export function verifyEvidenceAccessSignature(
+  claimId: string,
+  index: number | string,
+  expRaw: string | undefined,
+  sigRaw: string | undefined,
+): boolean {
+  if (!expRaw || !sigRaw || !/^\d+$/.test(String(index))) return false;
+  if (!/^\d+$/.test(expRaw)) return false;
+
+  const normalizedIndex = String(Number(index));
+  const exp = Number(expRaw);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(exp) || exp <= nowSeconds) return false;
+
+  const expected = createHmac('sha256', env.JWT_SECRET)
+    .update(`${claimId}:${normalizedIndex}:${exp}`)
+    .digest('hex');
+  const provided = sigRaw.trim().toLowerCase();
+  if (provided.length !== expected.length) return false;
+
+  try {
+    return timingSafeEqual(
+      Buffer.from(provided, 'utf8'),
+      Buffer.from(expected, 'utf8'),
+    );
+  } catch {
+    return false;
+  }
+}
+
+function serializeSupportingEvidence(
+  claimId: string,
+  assets: ImageAsset[] | undefined,
+): Array<{ url: string }> {
+  return (assets ?? []).map((asset, index) => {
+    const publicId = asset.publicId ?? '';
+    if (publicId.startsWith(LOCAL_PRIVATE_PREFIX)) {
+      return { url: signLocalEvidenceUrl(claimId, index) };
+    }
+    if (!publicId.startsWith('local:') && env.CLOUDINARY_CONFIGURED) {
+      return { url: getSignedEvidenceUrl(asset) };
+    }
+    return { url: asset.url };
+  });
 }
 
 const CLAIMANT_POPULATE = {
@@ -275,33 +383,53 @@ async function autoRejectCompetingClaims(
     _id: { $ne: claim._id },
     itemId: claim.itemId,
     status: { $in: ['PENDING_REVIEW', 'UNDER_VERIFICATION'] },
-  }).session(session);
+  })
+    .select('_id claimNumber claimantId status')
+    .session(session)
+    .lean();
+
+  if (competingClaims.length === 0) {
+    return 0;
+  }
+
+  const now = new Date();
+  const reviewer = new Types.ObjectId(actorId);
 
   for (const competing of competingClaims) {
-    assertClaimTransition(competing.status, 'REJECTED', 'SYSTEM');
-    competing.status = 'REJECTED';
-    competing.rejectionReason =
-      'Another claim for this item was approved after verification.';
-    competing.reviewedBy = new Types.ObjectId(actorId);
-    competing.reviewedAt = new Date();
-    await competing.save({ session });
-
-    await notify(
-      [competing.claimantId],
-      {
-        type: 'CLAIM_REJECTED',
-        title: 'Claim not approved',
-        message: `Your claim ${competing.claimNumber} was rejected because another claim for the item was approved.`,
-        titleKey: 'claimNotApproved',
-        messageKey: 'claimNotApprovedMsg',
-        params: { code: competing.claimNumber },
-        relatedEntityType: 'ClaimRequest',
-        relatedEntityId: competing._id,
-        linkUrl: `/lost-found/claims/${competing._id.toString()}`,
-      },
-      session,
-    );
+    assertClaimTransition(competing.status as ClaimStatus, 'REJECTED', 'SYSTEM');
   }
+
+  await ClaimRequest.updateMany(
+    { _id: { $in: competingClaims.map((entry) => entry._id) } },
+    {
+      $set: {
+        status: 'REJECTED',
+        rejectionReason:
+          'Another claim for this item was approved after verification.',
+        reviewedBy: reviewer,
+        reviewedAt: now,
+      },
+      $unset: { activeClaimKey: 1, approvedItemKey: 1 },
+    },
+    { session },
+  );
+
+  await Notification.insertMany(
+    competingClaims.map((competing) => ({
+      userId: competing.claimantId,
+      type: 'CLAIM_REJECTED',
+      title: 'Claim not approved',
+      message: `Your claim ${competing.claimNumber} was rejected because another claim for the item was approved.`,
+      titleKey: 'claimNotApproved',
+      messageKey: 'claimNotApprovedMsg',
+      params: { code: competing.claimNumber },
+      relatedEntityType: 'ClaimRequest',
+      relatedEntityId: competing._id,
+      linkUrl: `/lost-found/claims/${competing._id.toString()}`,
+      isRead: false,
+    })),
+    { session },
+  );
 
   return competingClaims.length;
 }
@@ -309,19 +437,58 @@ async function autoRejectCompetingClaims(
 async function releaseItemIfUnclaimed(
   item: ItemDocument | null,
   session: ClientSession,
-): Promise<void> {
-  if (!item || item.status !== 'CLAIM_UNDER_REVIEW') return;
+): Promise<boolean> {
+  if (!item || item.status !== 'CLAIM_UNDER_REVIEW') return false;
 
   const activeClaims = await ClaimRequest.countDocuments({
     itemId: item._id,
     status: { $in: ['PENDING_REVIEW', 'UNDER_VERIFICATION', 'APPROVED'] },
   }).session(session);
 
-  if (activeClaims > 0) return;
+  if (activeClaims > 0) return false;
 
   assertItemTransition(item.status, 'OPEN', 'SYSTEM');
   item.status = 'OPEN';
   await item.save({ session });
+  return true;
+}
+
+async function reopenLinkedLostItems(
+  foundItem: ItemDocument,
+  linkedLostItemId: Types.ObjectId | undefined,
+  session: ClientSession,
+): Promise<void> {
+  const lostIds = new Set<string>();
+  if (linkedLostItemId) {
+    lostIds.add(linkedLostItemId.toString());
+  }
+
+  const confirmedMatches = await ItemMatch.find({
+    status: 'CONFIRMED',
+    foundItemId: foundItem._id,
+  })
+    .select('lostItemId')
+    .session(session)
+    .lean();
+  for (const match of confirmedMatches) {
+    if (match.lostItemId) {
+      lostIds.add(match.lostItemId.toString());
+    }
+  }
+
+  if (lostIds.size === 0) return;
+
+  const lostItems = await LostFoundItem.find({
+    _id: { $in: [...lostIds] },
+    reportType: 'LOST',
+    status: 'MATCH_CONFIRMED',
+  }).session(session);
+
+  for (const lostItem of lostItems) {
+    assertItemTransition(lostItem.status, 'OPEN', 'SYSTEM');
+    lostItem.status = 'OPEN';
+    await lostItem.save({ session });
+  }
 }
 
 function serializeClaimItem(
@@ -401,7 +568,10 @@ function serializeClaim(
     claimDescription: doc.claimDescription,
     claimDescriptionAr: doc.claimDescriptionAr,
     identifyingDetailsProvided: doc.identifyingDetailsProvided,
-    supportingEvidence: doc.supportingEvidence ?? [],
+    supportingEvidence: serializeSupportingEvidence(
+      doc._id.toString(),
+      doc.supportingEvidence,
+    ),
     ...(includeManagerFields
       ? {
           verificationNotes: doc.verificationNotes,
@@ -462,6 +632,59 @@ async function loadClaimById(
   return serializeClaim(doc, includeManagerFields);
 }
 
+export async function getClaimEvidenceDelivery(
+  claimId: string,
+  rawIndex: string | number,
+  actor?: ClaimActor,
+): Promise<{ filePath: string; contentType: string }> {
+  if (!Types.ObjectId.isValid(claimId)) {
+    throw ApiError.notFound('Evidence not found', 'evidenceNotFound');
+  }
+
+  const indexNumber =
+    typeof rawIndex === 'number' ? rawIndex : Number(rawIndex);
+  if (!Number.isInteger(indexNumber) || indexNumber < 0) {
+    throw ApiError.notFound('Evidence not found', 'evidenceNotFound');
+  }
+
+  const claim = await ClaimRequest.findById(claimId)
+    .select('claimantId supportingEvidence')
+    .lean();
+
+  if (!claim) {
+    throw ApiError.notFound('Claim request not found', 'claimNotFound');
+  }
+
+  if (actor) {
+    const isStaff =
+      actor.role === 'LOST_FOUND_MANAGER' || actor.role === 'SUPER_ADMIN';
+    if (!isStaff && claim.claimantId.toString() !== actor.id) {
+      throw ApiError.forbidden(
+        'You do not have access to this claim evidence',
+        'claimAccessForbidden',
+      );
+    }
+  }
+
+  const asset = claim.supportingEvidence?.[indexNumber];
+  if (!asset) {
+    throw ApiError.notFound('Evidence not found', 'evidenceNotFound');
+  }
+
+  const filePath = resolvePrivateUploadPath(asset.publicId);
+  if (!filePath) {
+    throw ApiError.notFound('Evidence not found', 'evidenceNotFound');
+  }
+
+  const contentType = filePath.toLowerCase().endsWith('.png')
+    ? 'image/png'
+    : filePath.toLowerCase().endsWith('.jpg') || filePath.toLowerCase().endsWith('.jpeg')
+      ? 'image/jpeg'
+      : 'image/webp';
+
+  return { filePath, contentType };
+}
+
 export async function createClaim(
   actor: ClaimActor,
   input: CreateClaimInput,
@@ -474,115 +697,167 @@ export async function createClaim(
     );
   }
 
-  const found = await loadClaimableFoundItem(input.itemId);
+  const actorObjectId = new Types.ObjectId(actor.id);
 
-  const existingClaim = await ClaimRequest.exists({
-    itemId: found._id,
-    claimantId: new Types.ObjectId(actor.id),
-    status: { $nin: ['REJECTED', 'COMPLETED'] },
-  });
+  try {
+    const result = await withTransaction(async (session) => {
+      const item = await loadClaimableFoundItem(input.itemId, session);
 
-  if (existingClaim) {
-    throw ApiError.conflict('You already have an active claim for this item', 'claimAlreadyActive');
-  }
+      if (item.reporterId.toString() === actor.id) {
+        throw ApiError.forbidden(
+          'You cannot submit a claim for a found item you reported yourself',
+          'ownFoundReportClaimForbidden',
+        );
+      }
 
-  let linkedLostItemId: Types.ObjectId | undefined;
+      const existingClaim = await ClaimRequest.findOne({
+        itemId: item._id,
+        claimantId: actorObjectId,
+        status: { $in: [...ACTIVE_CLAIM_STATUSES] },
+      })
+        .select('_id')
+        .session(session)
+        .lean();
 
-  if (input.linkedLostItemId) {
-    const linkedLost = await LostFoundItem.findById(input.linkedLostItemId);
-    const isOwnLostReport =
-      linkedLost &&
-      linkedLost.reportType === 'LOST' &&
-      linkedLost.reporterId.toString() === actor.id;
+      if (existingClaim) {
+        throw ApiError.conflict(
+          'You already have an active claim for this item',
+          'claimAlreadyActive',
+        );
+      }
 
-    if (!linkedLost || !isOwnLostReport) {
-      throw ApiError.badRequest(
-        'Linked lost report must be one of your own lost reports',
-        'linkedLostMustBeOwn',
+      let linkedLostItemId: Types.ObjectId | undefined;
+
+      if (input.linkedLostItemId) {
+        const linkedLost = await LostFoundItem.findById(
+          input.linkedLostItemId,
+        ).session(session);
+        const isOwnLostReport =
+          linkedLost &&
+          linkedLost.reportType === 'LOST' &&
+          linkedLost.reporterId.toString() === actor.id;
+
+        if (!linkedLost || !isOwnLostReport) {
+          throw ApiError.badRequest(
+            'Linked lost report must be one of your own lost reports',
+            'linkedLostMustBeOwn',
+          );
+        }
+
+        if (!isLinkableLostStatus(linkedLost.status)) {
+          throw ApiError.conflict(
+            'The linked lost report is no longer open',
+            'linkedLostNotOpen',
+          );
+        }
+
+        linkedLostItemId = linkedLost._id;
+      }
+
+      const claimNumber = await nextNumber('CLM', session);
+
+      let claim: ClaimDocument | undefined;
+      try {
+        const created = await ClaimRequest.create(
+          [
+            {
+              claimNumber,
+              itemId: item._id,
+              linkedLostItemId,
+              claimantId: actorObjectId,
+              claimDescription: input.claimDescription,
+              identifyingDetailsProvided: input.identifyingDetailsProvided,
+              supportingEvidence: images,
+              status: 'PENDING_REVIEW',
+              activeClaimKey: activeClaimKeyFor(item._id, actorObjectId),
+            },
+          ],
+          { session },
+        );
+        claim = created[0];
+      } catch (error) {
+        if (isActiveClaimDuplicate(error)) {
+          throw ApiError.conflict(
+            'You already have an active claim for this item',
+            'claimAlreadyActive',
+          );
+        }
+        throw error;
+      }
+
+      if (!claim) {
+        throw new Error('Unable to create the claim request');
+      }
+
+      if (item.status !== 'CLAIM_UNDER_REVIEW') {
+        assertItemTransition(item.status, 'CLAIM_UNDER_REVIEW', 'SYSTEM');
+        item.status = 'CLAIM_UNDER_REVIEW';
+        await item.save({ session });
+
+        await ItemMatch.deleteMany(
+          {
+            status: 'SUGGESTED',
+            $or: [{ lostItemId: item._id }, { foundItemId: item._id }],
+          },
+          { session },
+        );
+      }
+
+      const managers = await User.find({
+        role: { $in: ['LOST_FOUND_MANAGER', 'SUPER_ADMIN'] },
+        isActive: true,
+      })
+        .select('_id')
+        .session(session);
+
+      await notify(
+        managers.map((manager) => manager._id),
+        {
+          type: 'CLAIM_SUBMITTED',
+          title: 'New claim submitted',
+          message: `Claim ${claimNumber} was submitted for found item ${item.reportNumber}.`,
+          titleKey: 'claimSubmitted',
+          messageKey: 'claimSubmittedMsg',
+          params: { code: claimNumber, itemCode: item.reportNumber },
+          relatedEntityType: 'ClaimRequest',
+          relatedEntityId: claim._id,
+          linkUrl: `/lost-found/claims/${claim._id.toString()}`,
+        },
+        session,
+      );
+
+      await logActivity(
+        {
+          actorId: actor.id,
+          action: 'CLAIM_SUBMITTED',
+          entityType: 'ClaimRequest',
+          entityId: claim._id,
+          description: `Submitted claim ${claimNumber} for ${item.reportNumber}`,
+          descriptionKey: 'claimSubmitted',
+          params: { code: claimNumber, itemCode: item.reportNumber },
+          metadata: {
+            itemId: item._id.toString(),
+            linkedLostItemId: linkedLostItemId?.toString(),
+            images: images.length,
+          },
+        },
+        session,
+      );
+
+      return loadClaimById(claim._id.toString(), actor, session);
+    });
+
+    invalidateDashboardCache();
+    return result;
+  } catch (error) {
+    if (isActiveClaimDuplicate(error)) {
+      throw ApiError.conflict(
+        'You already have an active claim for this item',
+        'claimAlreadyActive',
       );
     }
-
-    if (!isLinkableLostStatus(linkedLost.status)) {
-      throw ApiError.conflict('The linked lost report is no longer open', 'linkedLostNotOpen');
-    }
-
-    linkedLostItemId = linkedLost._id;
+    throw error;
   }
-
-  return withTransaction(async (session) => {
-    const item = await loadClaimableFoundItem(input.itemId, session);
-
-    const claimNumber = await nextNumber('CLM', session);
-
-    const [claim] = await ClaimRequest.create(
-      [
-        {
-          claimNumber,
-          itemId: item._id,
-          linkedLostItemId,
-          claimantId: new Types.ObjectId(actor.id),
-          claimDescription: input.claimDescription,
-          identifyingDetailsProvided: input.identifyingDetailsProvided,
-          supportingEvidence: images,
-          status: 'PENDING_REVIEW',
-        },
-      ],
-      { session },
-    );
-
-    if (!claim) {
-      throw new Error('Unable to create the claim request');
-    }
-
-    if (item.status !== 'CLAIM_UNDER_REVIEW') {
-      assertItemTransition(item.status, 'CLAIM_UNDER_REVIEW', 'SYSTEM');
-      item.status = 'CLAIM_UNDER_REVIEW';
-      await item.save({ session });
-    }
-
-    const managers = await User.find({
-      role: { $in: ['LOST_FOUND_MANAGER', 'SUPER_ADMIN'] },
-      isActive: true,
-    })
-      .select('_id')
-      .session(session);
-
-    await notify(
-      managers.map((manager) => manager._id),
-      {
-        type: 'CLAIM_SUBMITTED',
-        title: 'New claim submitted',
-        message: `Claim ${claimNumber} was submitted for found item ${item.reportNumber}.`,
-        titleKey: 'claimSubmitted',
-        messageKey: 'claimSubmittedMsg',
-        params: { code: claimNumber, itemCode: item.reportNumber },
-        relatedEntityType: 'ClaimRequest',
-        relatedEntityId: claim._id,
-        linkUrl: `/lost-found/claims/${claim._id.toString()}`,
-      },
-      session,
-    );
-
-    await logActivity(
-      {
-        actorId: actor.id,
-        action: 'CLAIM_SUBMITTED',
-        entityType: 'ClaimRequest',
-        entityId: claim._id,
-        description: `Submitted claim ${claimNumber} for ${item.reportNumber}`,
-        descriptionKey: 'claimSubmitted',
-        params: { code: claimNumber, itemCode: item.reportNumber },
-        metadata: {
-          itemId: item._id.toString(),
-          linkedLostItemId: linkedLostItemId?.toString(),
-          images: images.length,
-        },
-      },
-      session,
-    );
-
-    return loadClaimById(claim._id.toString(), actor, session);
-  });
 }
 
 export async function listClaims(
@@ -614,8 +889,8 @@ export async function listClaims(
 
   const [documents, total] = await Promise.all([
     ClaimRequest.find(filter)
-      .populate(itemPopulate('itemId', includeManagerFields))
-      .populate(itemPopulate('linkedLostItemId', includeManagerFields))
+      .populate(itemPopulate('itemId', includeManagerFields, true))
+      .populate(itemPopulate('linkedLostItemId', includeManagerFields, true))
       .populate(CLAIMANT_POPULATE)
       .populate(REVIEWER_POPULATE)
       .populate(HANDOVER_POPULATE)
@@ -646,31 +921,54 @@ async function startVerification(
   id: string,
   input: ReviewClaimInput,
 ): Promise<SerializedClaim> {
-  const claim = await loadClaimDocument(id);
+  const result = await withTransaction(async (session) => {
+    const claim = await loadClaimDocument(id, session);
 
-  assertClaimTransition(
-    claim.status,
-    'UNDER_VERIFICATION',
-    'LOST_FOUND_MANAGER',
-  );
+    assertClaimTransition(
+      claim.status,
+      'UNDER_VERIFICATION',
+      'LOST_FOUND_MANAGER',
+    );
 
-  claim.status = 'UNDER_VERIFICATION';
-  if (input.notes) claim.verificationNotes = input.notes;
-  claim.reviewedBy = new Types.ObjectId(actor.id);
-  claim.reviewedAt = new Date();
-  await claim.save();
+    const reviewedAt = new Date();
+    const updated = await ClaimRequest.findOneAndUpdate(
+      { _id: claim._id, status: 'PENDING_REVIEW' },
+      {
+        $set: {
+          status: 'UNDER_VERIFICATION',
+          ...(input.notes ? { verificationNotes: input.notes } : {}),
+          reviewedBy: new Types.ObjectId(actor.id),
+          reviewedAt,
+        },
+      },
+      { new: true, session },
+    );
 
-  await logActivity({
-    actorId: actor.id,
-    action: 'CLAIM_VERIFICATION_STARTED',
-    entityType: 'ClaimRequest',
-    entityId: claim._id,
-    description: `Started verification for claim ${claim.claimNumber}`,
-    descriptionKey: 'claimVerificationStarted',
-    params: { code: claim.claimNumber },
+    if (!updated) {
+      throw ApiError.conflict(
+        'Claim status changed before the review could be saved',
+        'claimStatusChanged',
+      );
+    }
+
+    await logActivity(
+      {
+        actorId: actor.id,
+        action: 'CLAIM_VERIFICATION_STARTED',
+        entityType: 'ClaimRequest',
+        entityId: claim._id,
+        description: `Started verification for claim ${claim.claimNumber}`,
+        descriptionKey: 'claimVerificationStarted',
+        params: { code: claim.claimNumber },
+      },
+      session,
+    );
+
+    return loadClaimById(id, actor, session);
   });
 
-  return loadClaimById(id, actor);
+  invalidateDashboardCache();
+  return result;
 }
 
 async function approveClaim(
@@ -678,7 +976,7 @@ async function approveClaim(
   id: string,
   input: ReviewClaimInput,
 ): Promise<SerializedClaim> {
-  return withTransaction(async (session) => {
+  const result = await withTransaction(async (session) => {
     const claim = await loadClaimDocument(id, session);
 
     assertClaimTransition(claim.status, 'APPROVED', 'LOST_FOUND_MANAGER');
@@ -699,10 +997,26 @@ async function approveClaim(
     await item.save({ session });
 
     claim.status = 'APPROVED';
+    claim.approvedItemKey = claim.itemId.toString();
     if (input.notes) claim.verificationNotes = input.notes;
     claim.reviewedBy = new Types.ObjectId(actor.id);
     claim.reviewedAt = new Date();
-    await claim.save({ session });
+    try {
+      await claim.save({ session });
+    } catch (error) {
+      if (
+        (error as { code?: number }).code === 11_000 &&
+        ((error as { keyPattern?: Record<string, unknown> }).keyPattern?.approvedItemKey ||
+          (error as { keyValue?: Record<string, unknown> }).keyValue?.approvedItemKey ||
+          (error as { message?: string }).message?.includes('approvedItemKey'))
+      ) {
+        throw ApiError.conflict(
+          'This item already has an approved claim',
+          'itemAlreadyApproved',
+        );
+      }
+      throw error;
+    }
 
     const autoRejectedClaims = await autoRejectCompetingClaims(
       claim,
@@ -745,6 +1059,9 @@ async function approveClaim(
 
     return loadClaimById(id, actor, session);
   });
+
+  invalidateDashboardCache();
+  return result;
 }
 
 async function rejectClaim(
@@ -758,7 +1075,7 @@ async function rejectClaim(
     throw ApiError.badRequest('A rejection reason is required', 'rejectionReasonRequired');
   }
 
-  return withTransaction(async (session) => {
+  const result = await withTransaction(async (session) => {
     const claim = await loadClaimDocument(id, session);
 
     assertClaimTransition(claim.status, 'REJECTED', 'LOST_FOUND_MANAGER');
@@ -771,9 +1088,17 @@ async function rejectClaim(
     claim.reviewedBy = new Types.ObjectId(actor.id);
     claim.reviewedAt = new Date();
     await claim.save({ session });
+    await ClaimRequest.updateOne(
+      { _id: claim._id },
+      { $unset: { activeClaimKey: 1, approvedItemKey: 1 } },
+      { session },
+    );
 
     const item = await LostFoundItem.findById(claim.itemId).session(session);
-    await releaseItemIfUnclaimed(item, session);
+    const released = await releaseItemIfUnclaimed(item, session);
+    if (released && item) {
+      await reopenLinkedLostItems(item, claim.linkedLostItemId, session);
+    }
 
     await notify(
       [claim.claimantId],
@@ -807,6 +1132,9 @@ async function rejectClaim(
 
     return loadClaimById(id, actor, session);
   });
+
+  invalidateDashboardCache();
+  return result;
 }
 
 export async function reviewClaim(
@@ -831,7 +1159,7 @@ export async function recordHandover(
   id: string,
   input: HandoverClaimInput,
 ): Promise<SerializedClaim> {
-  return withTransaction(async (session) => {
+  const result = await withTransaction(async (session) => {
     const claim = await loadClaimDocument(id, session);
 
     if (claim.status !== 'APPROVED') {
@@ -848,6 +1176,11 @@ export async function recordHandover(
       handedOverAt: new Date(),
     };
     await claim.save({ session });
+    await ClaimRequest.updateOne(
+      { _id: claim._id },
+      { $unset: { activeClaimKey: 1, approvedItemKey: 1 } },
+      { session },
+    );
 
     const foundItem = await LostFoundItem.findById(claim.itemId).session(session);
     await markItemReturned(foundItem, 'LOST_FOUND_MANAGER', session);
@@ -898,4 +1231,7 @@ export async function recordHandover(
 
     return loadClaimById(id, actor, session);
   });
+
+  invalidateDashboardCache();
+  return result;
 }

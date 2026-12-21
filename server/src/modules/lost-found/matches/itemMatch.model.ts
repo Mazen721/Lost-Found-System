@@ -57,7 +57,8 @@ const itemMatchSchema = new Schema<IItemMatch>(
 );
 
 itemMatchSchema.index({ lostItemId: 1, foundItemId: 1 }, { unique: true });
-itemMatchSchema.index({ status: 1 });
+itemMatchSchema.index({ status: 1, score: -1, createdAt: -1 });
+itemMatchSchema.index({ foundItemId: 1, status: 1 });
 
 export const ItemMatch =
   (models.ItemMatch as Model<IItemMatch> | undefined) ??

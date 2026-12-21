@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { uploadImages } from '../../../shared/services/upload.service';
+import { deleteImages, uploadImages } from '../../../shared/services/upload.service';
 import { ApiError } from '../../../shared/utils/ApiError';
 import { asyncHandler } from '../../../shared/utils/asyncHandler';
 import { runMatchingFor } from '../matches/matching.runner';
@@ -38,12 +38,17 @@ function uploadedFiles(req: Request): Express.Multer.File[] {
 export const createItem = asyncHandler(async (req: Request, res: Response) => {
   const actor = requireActor(req);
   const images = await uploadImages(uploadedFiles(req), requestBaseUrl(req));
-  const item = await createItemService(
-    actor,
-    req.body as CreateItemInput,
-    images,
-  );
-  res.status(201).json({ item });
+  try {
+    const item = await createItemService(
+      actor,
+      req.body as CreateItemInput,
+      images,
+    );
+    res.status(201).json({ item });
+  } catch (error) {
+    await deleteImages(images);
+    throw error;
+  }
 });
 
 export const listItems = asyncHandler(async (req: Request, res: Response) => {

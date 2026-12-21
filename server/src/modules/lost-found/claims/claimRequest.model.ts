@@ -26,6 +26,10 @@ export interface IClaimRequest {
   identifyingDetailsProvided: string;
   supportingEvidence: ImageAsset[];
   status: ClaimStatus;
+  /** Optional sparse unique key: `${itemId}:${claimantId}` while active. */
+  activeClaimKey?: string;
+  /** Optional sparse unique key: `${itemId}` while APPROVED. */
+  approvedItemKey?: string;
   verificationNotes?: string;
   verificationNotesAr?: string;
   rejectionReason?: string;
@@ -69,6 +73,8 @@ const claimRequestSchema = new Schema<IClaimRequest>(
       validate: { validator: maxImagesValidator, message: MAX_IMAGES_MESSAGE },
     },
     status: { type: String, required: true, enum: CLAIM_STATUSES, default: 'PENDING_REVIEW' },
+    activeClaimKey: { type: String, trim: true },
+    approvedItemKey: { type: String, trim: true },
     verificationNotes: { type: String, trim: true, maxlength: 4000 },
     verificationNotesAr: { type: String, trim: true, maxlength: 4000 },
     rejectionReason: { type: String, trim: true, maxlength: 1000 },
@@ -80,9 +86,30 @@ const claimRequestSchema = new Schema<IClaimRequest>(
   { timestamps: true, versionKey: false },
 );
 
+const ACTIVE_CLAIM_STATUSES: readonly ClaimStatus[] = [
+  'PENDING_REVIEW',
+  'UNDER_VERIFICATION',
+  'APPROVED',
+];
+
+claimRequestSchema.pre('save', function syncClaimKeys(next) {
+  if (ACTIVE_CLAIM_STATUSES.includes(this.status)) {
+    this.activeClaimKey = `${this.itemId.toString()}:${this.claimantId.toString()}`;
+  } else {
+    this.activeClaimKey = undefined;
+  }
+  this.approvedItemKey = this.status === 'APPROVED' ? this.itemId.toString() : undefined;
+  next();
+});
+
 claimRequestSchema.index({ claimNumber: 1 }, { unique: true });
 claimRequestSchema.index({ itemId: 1, status: 1 });
-claimRequestSchema.index({ claimantId: 1 });
+claimRequestSchema.index({ status: 1, createdAt: -1 });
+claimRequestSchema.index({ claimantId: 1, createdAt: -1 });
+claimRequestSchema.index({ createdAt: -1 });
+claimRequestSchema.index({ status: 1, 'handover.handedOverAt': -1 });
+claimRequestSchema.index({ activeClaimKey: 1 }, { unique: true, sparse: true });
+claimRequestSchema.index({ approvedItemKey: 1 }, { unique: true, sparse: true });
 
 export const ClaimRequest =
   (models.ClaimRequest as Model<IClaimRequest> | undefined) ??
