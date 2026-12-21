@@ -33,6 +33,7 @@ const locationSchema = new Schema<ILocation>(
 );
 
 locationSchema.index({ buildingName: 1, floor: 1, room: 1 }, { unique: true });
+locationSchema.index({ isActive: 1, buildingName: 1, floor: 1, room: 1 });
 
 export const Location =
   (models.Location as Model<ILocation> | undefined) ??

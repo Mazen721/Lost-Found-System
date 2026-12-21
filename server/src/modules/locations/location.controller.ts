@@ -6,11 +6,13 @@ import {
   deactivateLocation as deactivateLocationService,
   listLocations as listLocationsService,
   updateLocation as updateLocationService,
+  updateLocationStatus as updateLocationStatusService,
 } from './location.service';
 import type {
   CreateLocationInput,
   ListLocationsQuery,
   UpdateLocationInput,
+  UpdateLocationStatusInput,
 } from './location.validation';
 
 function requireActor(req: Request) {
@@ -53,5 +55,17 @@ export const deactivateLocation = asyncHandler(async (req: Request, res: Respons
   const user = requireActor(req);
   const { id } = req.params as { id: string };
   const location = await deactivateLocationService(user._id.toString(), id);
+  res.status(200).json({ location });
+});
+
+export const updateLocationStatus = asyncHandler(async (req: Request, res: Response) => {
+  const user = requireActor(req);
+  const { id } = req.params as { id: string };
+  const { isActive } = req.body as UpdateLocationStatusInput;
+  const location = await updateLocationStatusService(
+    user._id.toString(),
+    id,
+    isActive,
+  );
   res.status(200).json({ location });
 });

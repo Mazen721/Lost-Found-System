@@ -12,16 +12,28 @@ const name = z.string().trim().min(2, 'Name is required').max(120);
 
 const password = z
   .string()
-  .min(8, 'Password must be at least 8 characters')
-  .max(72, 'Password must be 72 characters or fewer');
+  .min(10, 'Password must be at least 10 characters')
+  .max(72, 'Password must be 72 characters or fewer')
+  .regex(/[A-Za-z]/, 'Password must include at least one letter')
+  .regex(/[0-9]/, 'Password must include at least one digit');
 
 const optionalText = (max: number) =>
   z
-    .string()
-    .trim()
-    .max(max)
+    .union([z.string().trim().max(max), z.null()])
     .optional()
-    .transform((value) => (value === '' ? undefined : value));
+    .transform((value) =>
+      value === undefined || value === null || value === '' ? undefined : value,
+    );
+
+const clearableText = (max: number) =>
+  z
+    .union([z.string().trim().max(max), z.null()])
+    .optional()
+    .transform((value) => {
+      if (value === undefined) return undefined;
+      if (value === null || value === '') return null;
+      return value;
+    });
 
 export const createUserSchema = z.object({
   name,
@@ -37,12 +49,12 @@ export const createUserSchema = z.object({
 export const updateUserSchema = z
   .object({
     name,
-    nameAr: optionalText(120),
+    nameAr: clearableText(120),
     email,
     role: z.enum(ROLES),
-    department: optionalText(120),
-    departmentAr: optionalText(120),
-    contactPhone: optionalText(40),
+    department: clearableText(120),
+    departmentAr: clearableText(120),
+    contactPhone: clearableText(40),
     })
   .partial()
   .refine((value) => Object.keys(value).length > 0, {
@@ -66,7 +78,7 @@ export const listUsersQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
   role: z.enum(ROLES).optional(),
   isActive: booleanQuery,
-  page: z.coerce.number().int().min(1).optional(),
+  page: z.coerce.number().int().min(1).max(500).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 

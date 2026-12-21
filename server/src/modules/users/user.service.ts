@@ -142,18 +142,48 @@ export async function updateUser(
     throw ApiError.notFound('User not found', 'userNotFound');
   }
 
+  const roleChanging = input.role !== undefined && input.role !== user.role;
+
+  if (actorId === id && roleChanging) {
+    throw ApiError.conflict(
+      'You cannot change the role of your own account',
+      'cannotDemoteSelf',
+    );
+  }
+
+  if (roleChanging && user.role === 'SUPER_ADMIN' && user.isActive) {
+    const activeSuperAdmins = await User.countDocuments({
+      role: 'SUPER_ADMIN',
+      isActive: true,
+    });
+    if (activeSuperAdmins <= 1) {
+      throw ApiError.conflict(
+        'The last active Super Admin cannot be demoted',
+        'lastSuperAdminRequired',
+      );
+    }
+  }
+
   if (input.email && input.email !== user.email) {
     await assertEmailAvailable(input.email, id);
     user.email = input.email;
   }
 
   if (input.name !== undefined) user.name = input.name;
-  if (input.nameAr !== undefined) user.nameAr = input.nameAr;
-  if (input.department !== undefined) user.department = input.department;
-  if (input.departmentAr !== undefined) user.departmentAr = input.departmentAr;
-  if (input.contactPhone !== undefined) user.contactPhone = input.contactPhone;
+  if (input.nameAr !== undefined) {
+    user.nameAr = input.nameAr === null ? undefined : input.nameAr;
+  }
+  if (input.department !== undefined) {
+    user.department = input.department === null ? undefined : input.department;
+  }
+  if (input.departmentAr !== undefined) {
+    user.departmentAr = input.departmentAr === null ? undefined : input.departmentAr;
+  }
+  if (input.contactPhone !== undefined) {
+    user.contactPhone = input.contactPhone === null ? undefined : input.contactPhone;
+  }
 
-  if (input.role !== undefined) {
+  if (roleChanging && input.role !== undefined) {
     user.role = input.role;
   }
 
@@ -175,6 +205,28 @@ export async function updateUserStatus(
 
   if (!user) {
     throw ApiError.notFound('User not found', 'userNotFound');
+  }
+
+  if (!isActive && user.isActive) {
+    if (actorId === id) {
+      throw ApiError.conflict(
+        'You cannot deactivate your own account',
+        'cannotDeactivateSelf',
+      );
+    }
+
+    if (user.role === 'SUPER_ADMIN') {
+      const activeSuperAdmins = await User.countDocuments({
+        role: 'SUPER_ADMIN',
+        isActive: true,
+      });
+      if (activeSuperAdmins <= 1) {
+        throw ApiError.conflict(
+          'The last active Super Admin cannot be deactivated',
+          'lastSuperAdminRequired',
+        );
+      }
+    }
   }
 
   if (user.isActive !== isActive) {
