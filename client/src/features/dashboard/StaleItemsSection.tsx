@@ -1,4 +1,5 @@
 import { AlarmClock, MoonStar } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -6,7 +7,7 @@ import { staleRemainder } from '@/features/dashboard/statisticsModel';
 import { tr } from '@/i18n/localize';
 import { enumLabel } from '@/lib/labels';
 import { getCategoryStyle } from '@/lib/categoryStyle';
-import { formatNumber } from '@/lib/utils';
+import { formatNumber, optimizeImageUrl } from '@/lib/utils';
 import type { StaleItem } from '@/types/dashboard';
 
 /**
@@ -24,6 +25,7 @@ export function StaleItemsSection({
   staleCount: number;
 }) {
   const { t } = useTranslation();
+  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(new Set());
   const remainder = staleRemainder(staleCount, items.length);
 
   return (
@@ -64,11 +66,15 @@ export function StaleItemsSection({
                     className="flex items-center gap-4 py-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className="flex h-14 w-14 flex-none items-center justify-center overflow-hidden rounded-xl bg-muted text-muted-foreground">
-                      {item.imageUrl ? (
+                      {item.imageUrl && !failedImages.has(item.imageUrl) ? (
                         <img
-                          src={item.imageUrl}
+                          src={optimizeImageUrl(item.imageUrl, 160)}
                           alt=""
                           loading="lazy"
+                          decoding="async"
+                          onError={() =>
+                            setFailedImages((current) => new Set(current).add(item.imageUrl ?? ''))
+                          }
                           className="h-full w-full object-cover"
                         />
                       ) : (

@@ -54,7 +54,7 @@ export function HomePage() {
             className="inline-flex items-center gap-1 text-sm font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t('common.viewAll')}
-            <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
 

@@ -4,12 +4,15 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import {
+  ApiError,
   authApi,
   clearStoredToken,
+  getErrorMessage,
   getStoredToken,
   storeToken,
   UNAUTHORIZED_EVENT,
@@ -26,6 +29,8 @@ interface AuthContextValue {
   user: AuthUser | null;
   isRestoring: boolean;
   isAuthenticated: boolean;
+  restoreError: string | null;
+  retryRestore: () => Promise<void>;
   login: (credentials: LoginCredentials) => Promise<AuthUser>;
   demoLogin: (role: Role) => Promise<AuthUser>;
   logout: () => void;
@@ -37,41 +42,57 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isRestoring, setIsRestoring] = useState<boolean>(() => Boolean(getStoredToken()));
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const restoreAttemptRef = useRef(0);
 
-  useEffect(() => {
+  const restoreSession = useCallback(async () => {
     const token = getStoredToken();
     if (!token) {
+      setUser(null);
+      setRestoreError(null);
       setIsRestoring(false);
       return;
     }
 
-    let active = true;
+    const attempt = ++restoreAttemptRef.current;
+    setIsRestoring(true);
+    setRestoreError(null);
 
-    authApi
-      .me()
-      .then(({ user: currentUser }) => {
-        if (active) setUser(currentUser);
-      })
-      .catch(() => {
-        if (active) {
-          clearStoredToken();
-          setUser(null);
-        }
-      })
-      .finally(() => {
-        if (active) setIsRestoring(false);
-      });
-
-    return () => {
-      active = false;
-    };
+    try {
+      const { user: currentUser } = await authApi.me();
+      if (attempt !== restoreAttemptRef.current) return;
+      setUser(currentUser);
+    } catch (error) {
+      if (attempt !== restoreAttemptRef.current) return;
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        clearStoredToken();
+        setUser(null);
+        setRestoreError(null);
+      } else {
+        // Network or server failure: keep the stored token so the user can retry.
+        setUser(null);
+        setRestoreError(getErrorMessage(error));
+      }
+    } finally {
+      if (attempt === restoreAttemptRef.current) {
+        setIsRestoring(false);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    void restoreSession();
+    return () => {
+      restoreAttemptRef.current += 1;
+    };
+  }, [restoreSession]);
 
   useEffect(() => {
     const handleUnauthorized = () => {
       clearStoredToken();
       queryClient.clear();
       setUser(null);
+      setRestoreError(null);
     };
 
     window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
@@ -82,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
     const response = await authApi.login(credentials);
     storeToken(response.token);
+    setRestoreError(null);
     setUser(response.user);
     return response.user;
   }, []);
@@ -90,12 +112,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
     const response = await authApi.demoLogin(role);
     storeToken(response.token);
+    setRestoreError(null);
     setUser(response.user);
     return response.user;
   }, []);
 
   const logout = useCallback(() => {
+    // The token is attached synchronously by api request before we clear it.
+    void authApi.logout().catch(() => undefined);
     clearStoredToken();
+    setRestoreError(null);
     queryClient.clear();
     setUser(null);
   }, []);
@@ -109,12 +135,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       isRestoring,
       isAuthenticated: Boolean(user),
+      restoreError,
+      retryRestore: restoreSession,
       login,
       demoLogin,
       logout,
       changePassword,
     }),
-    [user, isRestoring, login, demoLogin, logout, changePassword],
+    [
+      user,
+      isRestoring,
+      restoreError,
+      restoreSession,
+      login,
+      demoLogin,
+      logout,
+      changePassword,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

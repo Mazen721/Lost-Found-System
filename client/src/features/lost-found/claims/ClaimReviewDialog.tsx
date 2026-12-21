@@ -16,6 +16,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { claimsApi } from '@/features/lost-found/claims/claimsApi';
 import { getErrorMessage } from '@/lib/api';
+import { invalidateLostFoundCaches } from '@/lib/queryInvalidation';
 import type { ClaimRecord, ClaimReviewAction } from '@/types/claims';
 
 interface ClaimReviewDialogProps {
@@ -50,7 +51,7 @@ export function ClaimReviewDialog({
           input === 'REJECT' ? rejectionReason.trim() || undefined : undefined,
       }),
     onSuccess: (data, input) => {
-      void queryClient.invalidateQueries({ queryKey: ['lost-found-claims'] });
+      void invalidateLostFoundCaches(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['lost-found-claim', claim.id] });
       void queryClient.invalidateQueries({ queryKey: ['lost-found-item', data.claim.item?.id] });
       toast.success(

@@ -1,4 +1,5 @@
-import { ActivityChart } from '@/features/dashboard/ActivityChart';
+import { lazy, Suspense } from 'react';
+import { LoadingState } from '@/components/shared/LoadingState';
 import { AdminCharts } from '@/features/dashboard/AdminCharts';
 import { AdminGovernanceLedgers } from '@/features/dashboard/AdminGovernanceLedgers';
 import { AdminSummaryGrid } from '@/features/dashboard/AdminSummaryGrid';
@@ -6,6 +7,12 @@ import { RecentItemsStrip } from '@/features/dashboard/RecentItemsStrip';
 import { StaleItemsAlert } from '@/features/dashboard/StaleItemsAlert';
 import { UrgentQueuePanel } from '@/features/dashboard/UrgentQueuePanel';
 import type { AdminDashboard as AdminDashboardData } from '@/types/dashboard';
+
+const ActivityChart = lazy(() =>
+  import('@/features/dashboard/ActivityChart').then((module) => ({
+    default: module.ActivityChart,
+  })),
+);
 
 /**
  * Whole-system command board for Super Admins: executive domain monitors,
@@ -23,7 +30,9 @@ export function AdminDashboard({ data }: { data: AdminDashboardData }) {
       {/* Spec 009: the value cards moved to the Statistics page. */}
       <UrgentQueuePanel queue={data.urgentQueue} />
       <RecentItemsStrip items={data.recentItems} />
-      <ActivityChart />
+      <Suspense fallback={<LoadingState />}>
+        <ActivityChart />
+      </Suspense>
       {analytics ? <AdminCharts analytics={analytics} /> : null}
       <AdminGovernanceLedgers totals={totals} />
     </div>

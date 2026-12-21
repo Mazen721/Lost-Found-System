@@ -1,4 +1,5 @@
 import { ChevronLeft, Clock, MapPin } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { CategoryChip } from '@/components/shared/CategoryChip';
@@ -7,7 +8,7 @@ import { ReportTypeBadge } from '@/features/lost-found/items/ReportTypeBadge';
 import { formatLocation, tr } from '@/i18n/localize';
 import { fmtDistanceToNow } from '@/lib/dateLocale';
 import { getCategoryStyle } from '@/lib/categoryStyle';
-import { cn } from '@/lib/utils';
+import { cn, optimizeImageUrl } from '@/lib/utils';
 import type { LostFoundItem } from '@/types/lostFound';
 
 interface ItemCardProps {
@@ -25,8 +26,13 @@ interface ItemCardProps {
 export function ItemCard({ item }: ItemCardProps) {
   const { t } = useTranslation();
   const image = item.images[0];
+  const [imageFailed, setImageFailed] = useState(false);
   const categoryStyle = getCategoryStyle(item.category);
   const FallbackIcon = categoryStyle.icon;
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [image?.url]);
 
   return (
     <Link
@@ -34,11 +40,13 @@ export function ItemCard({ item }: ItemCardProps) {
       className="group flex flex-col overflow-hidden rounded-2xl bg-card shadow-item transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-        {image ? (
+        {image && !imageFailed ? (
           <img
-            src={image.url}
+            src={optimizeImageUrl(image.url, 480)}
             alt={t('lostFound.itemPhoto', { title: tr(item, 'itemTitle') })}
             loading="lazy"
+            decoding="async"
+            onError={() => setImageFailed(true)}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (

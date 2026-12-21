@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { FormField } from '@/components/shared/FormField';
 import { ImageUpload } from '@/components/shared/ImageUpload';
@@ -19,6 +19,7 @@ import {
   type ReportItemValues,
 } from '@/features/lost-found/items/reportItemSchema';
 import { getErrorMessage } from '@/lib/api';
+import { invalidateLostFoundCaches } from '@/lib/queryInvalidation';
 import { fmt } from '@/lib/dateLocale';
 import { enumLabel } from '@/lib/labels';
 import {
@@ -37,8 +38,10 @@ interface ReportItemFormProps {
 export function ReportItemForm({ onCancel }: ReportItemFormProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [images, setImages] = useState<File[]>([]);
   const [serverError, setServerError] = useState<string | null>(null);
+  const today = fmt(new Date(), 'yyyy-MM-dd');
 
   const locationsQuery = useQuery({
     queryKey: ['locations', 'lost-found-report'],
@@ -65,7 +68,7 @@ export function ReportItemForm({ onCancel }: ReportItemFormProps) {
       brand: '',
       locationId: '',
       locationDetails: '',
-      occurrenceDate: fmt(new Date(), 'yyyy-MM-dd'),
+      occurrenceDate: today,
     },
   });
 
@@ -83,6 +86,7 @@ export function ReportItemForm({ onCancel }: ReportItemFormProps) {
         brand: values.brand || undefined,
         images,
       });
+      void invalidateLostFoundCaches(queryClient);
       toast.success(t('lostFound.reportSavedSuccess'));
       navigate(`/lost-found/items/${result.item.id}`);
     } catch (error) {
@@ -230,6 +234,7 @@ export function ReportItemForm({ onCancel }: ReportItemFormProps) {
           <Input
             id="item-date"
             type="date"
+            max={today}
             aria-invalid={Boolean(errors.occurrenceDate)}
             {...register('occurrenceDate')}
           />

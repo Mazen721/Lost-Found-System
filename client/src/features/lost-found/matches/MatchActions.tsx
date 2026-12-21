@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { matchesApi } from '@/features/lost-found/matches/matchesApi';
 import { getErrorMessage } from '@/lib/api';
+import { invalidateLostFoundCaches } from '@/lib/queryInvalidation';
 import { enumLabel } from '@/lib/labels';
 import type { ItemMatch } from '@/types/matches';
 
@@ -25,7 +26,7 @@ export function MatchActions({ match }: MatchActionsProps) {
     mutationFn: (action: 'CONFIRM' | 'DISMISS') =>
       matchesApi.review(match.id, { action }),
     onSuccess: (_data, action) => {
-      void queryClient.invalidateQueries({ queryKey: ['lost-found-matches'] });
+      void invalidateLostFoundCaches(queryClient);
       toast.success(
         action === 'CONFIRM'
           ? t('matches.matchConfirmedSuccess')

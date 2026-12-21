@@ -1,5 +1,7 @@
 import {
+  ITEM_STATUSES,
   LOST_FOUND_CATEGORIES,
+  REPORT_TYPES,
   type ItemStatus,
   type LostFoundCategory,
   type ReportType,
@@ -44,6 +46,56 @@ export function initialBrowseFilters(searchParams: URLSearchParams): ItemFilterS
     q: searchParams.get('q') ?? '',
     category: category ?? 'ALL',
   };
+}
+
+function parseCategory(value: string | null): 'ALL' | LostFoundCategory {
+  return LOST_FOUND_CATEGORIES.find((entry) => entry === value) ?? 'ALL';
+}
+
+function parseReportType(value: string | null): 'ALL' | ReportType {
+  return REPORT_TYPES.find((entry) => entry === value) ?? 'ALL';
+}
+
+function parseStatus(value: string | null): 'ALL' | ItemStatus {
+  return ITEM_STATUSES.find((entry) => entry === value) ?? 'ALL';
+}
+
+/** Full Browse URL state (spec 006 + case review URL sync). */
+export function browseFiltersFromSearchParams(searchParams: URLSearchParams): ItemFilterState {
+  return {
+    q: searchParams.get('q') ?? '',
+    reportType: parseReportType(searchParams.get('reportType')),
+    category: parseCategory(searchParams.get('category')),
+    building: searchParams.get('building') ?? '',
+    color: searchParams.get('color') ?? '',
+    brand: searchParams.get('brand') ?? '',
+    status: parseStatus(searchParams.get('status')),
+    from: searchParams.get('from') ?? '',
+    to: searchParams.get('to') ?? '',
+  };
+}
+
+export function browsePageFromSearchParams(searchParams: URLSearchParams): number {
+  const page = Number.parseInt(searchParams.get('page') ?? '1', 10);
+  return Number.isFinite(page) && page >= 1 ? page : 1;
+}
+
+export function browseSearchParamsFromState(
+  filters: ItemFilterState,
+  page: number,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.q) params.set('q', filters.q);
+  if (filters.reportType !== 'ALL') params.set('reportType', filters.reportType);
+  if (filters.category !== 'ALL') params.set('category', filters.category);
+  if (filters.building) params.set('building', filters.building);
+  if (filters.color) params.set('color', filters.color);
+  if (filters.brand) params.set('brand', filters.brand);
+  if (filters.status !== 'ALL') params.set('status', filters.status);
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (page > 1) params.set('page', String(page));
+  return params;
 }
 
 /** Home-hero search target: Browse with the typed query applied. */

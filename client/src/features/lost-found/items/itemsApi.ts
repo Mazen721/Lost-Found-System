@@ -31,9 +31,13 @@ export const itemsApi = {
     return api.post<{ item: LostFoundItem }>('/lost-found/items', toFormData(input));
   },
 
-  list(params: ListLostFoundItemsParams = {}): Promise<PaginatedResponse<LostFoundItem>> {
+  list(
+    params: ListLostFoundItemsParams = {},
+    options?: { signal?: AbortSignal },
+  ): Promise<PaginatedResponse<LostFoundItem>> {
     return api.get<PaginatedResponse<LostFoundItem>>(
       `/lost-found/items${toQueryString(params)}`,
+      options,
     );
   },
 

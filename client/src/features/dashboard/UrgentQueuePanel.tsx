@@ -5,26 +5,30 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { tr } from '@/i18n/localize';
 import { fmtDistanceToNow } from '@/lib/dateLocale';
-import { cn } from '@/lib/utils';
+import { cn, optimizeImageUrl } from '@/lib/utils';
 import type { UrgentQueue, UrgentQueueClaim } from '@/types/dashboard';
 
 function ClaimRow({ claim, action }: { claim: UrgentQueueClaim; action: 'review' | 'handover' }) {
   const { t } = useTranslation();
+  const [imageFailed, setImageFailed] = useState(false);
   return (
-    <li>
+    <li className="min-w-0">
       <Link
         to={`/lost-found/claims/${claim.id}`}
-        className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {claim.itemImageUrl ? (
+        {claim.itemImageUrl && !imageFailed ? (
           <img
-            src={claim.itemImageUrl}
+            src={optimizeImageUrl(claim.itemImageUrl, 160)}
             alt=""
             loading="lazy"
+            decoding="async"
+            onError={() => setImageFailed(true)}
             className="h-10 w-10 shrink-0 rounded-lg object-cover"
           />
         ) : (
@@ -36,7 +40,7 @@ function ClaimRow({ claim, action }: { claim: UrgentQueueClaim; action: 'review'
           <span className="block truncate text-xs font-bold text-foreground">
             {tr(claim, 'itemTitle')}
           </span>
-          <span className="block text-[11px] text-muted-foreground">
+          <span className="block truncate text-[11px] text-muted-foreground">
             <span dir="ltr" className="font-mono">{claim.claimNumber}</span>
             {' · '}
             {fmtDistanceToNow(claim.createdAt, { addSuffix: true })}
@@ -63,29 +67,29 @@ interface QueueColumnProps {
 
 function QueueColumn({ icon: Icon, iconClass, title, count, to, children, emptyText, footerLabel }: QueueColumnProps) {
   return (
-    <div className="flex flex-col rounded-2xl bg-card p-4 shadow-card">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2 text-sm font-bold text-foreground">
-          <span className={cn('flex h-8 w-8 items-center justify-center rounded-lg', iconClass)}>
+    <div className="flex min-w-0 flex-col rounded-2xl bg-card p-4 shadow-card">
+      <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
+        <span className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
+          <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', iconClass)}>
             <Icon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
           </span>
-          {title}
+          <span className="min-w-0 truncate">{title}</span>
         </span>
-        <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-bold tabular-nums text-foreground">
+        <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs font-bold tabular-nums text-foreground">
           {count}
         </span>
       </div>
       {count > 0 ? (
-        <ul className="flex-1 space-y-1">{children}</ul>
+        <ul className="min-w-0 flex-1 space-y-1">{children}</ul>
       ) : (
-        <p className="flex flex-1 items-center gap-1.5 text-xs text-muted-foreground">
-          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-          {emptyText}
+        <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+          <span className="min-w-0">{emptyText}</span>
         </p>
       )}
       <Link
         to={to}
-        className="mt-3 text-[11px] font-bold text-primary hover:underline"
+        className="mt-3 self-start text-[11px] font-bold text-primary hover:underline"
       >
         {footerLabel}
       </Link>
@@ -103,17 +107,17 @@ export function UrgentQueuePanel({ queue }: { queue: UrgentQueue }) {
     queue.pendingClaims.length + queue.suggestedMatches.length + queue.handoversWaiting.length;
 
   return (
-    <section aria-label={t('dashboard.urgentQueueTitle')} className="space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <section aria-label={t('dashboard.urgentQueueTitle')} className="min-w-0 space-y-4">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-base font-bold text-foreground">{t('dashboard.urgentQueueTitle')}</h2>
-        <p className="text-xs text-muted-foreground">
+        <p className="min-w-0 text-xs text-muted-foreground">
           {total > 0
             ? t('dashboard.urgentQueueDesc', { count: total })
             : t('dashboard.queueEmptyDesc')}
         </p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-3">
         <QueueColumn
           icon={ShieldCheck}
           iconClass="bg-amber-100 text-amber-800"
@@ -138,17 +142,29 @@ export function UrgentQueuePanel({ queue }: { queue: UrgentQueue }) {
           footerLabel={t('dashboard.reviewMatches')}
         >
           {queue.suggestedMatches.map((match) => (
-            <li key={match.id}>
+            <li key={match.id} className="min-w-0">
               <Link
                 to="/lost-found/matches"
-                className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="flex shrink-0 -space-x-2 rtl:space-x-reverse">
                   {match.lostImageUrl ? (
-                    <img src={match.lostImageUrl} alt="" loading="lazy" className="h-9 w-9 rounded-lg object-cover ring-2 ring-card" />
+                    <img
+                      src={optimizeImageUrl(match.lostImageUrl, 96)}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-9 w-9 rounded-lg object-cover ring-2 ring-card"
+                    />
                   ) : null}
                   {match.foundImageUrl ? (
-                    <img src={match.foundImageUrl} alt="" loading="lazy" className="h-9 w-9 rounded-lg object-cover ring-2 ring-card" />
+                    <img
+                      src={optimizeImageUrl(match.foundImageUrl, 96)}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-9 w-9 rounded-lg object-cover ring-2 ring-card"
+                    />
                   ) : null}
                   {!match.lostImageUrl && !match.foundImageUrl ? (
                     <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary text-muted-foreground">

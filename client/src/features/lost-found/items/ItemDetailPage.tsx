@@ -110,7 +110,7 @@ export function ItemDetailPage() {
   // Hold the big CTA card until the my-claims check settles, so a viewer
   // who already claimed never sees a flash of the claim button.
   const showClaimCta = canClaim && !myItemClaimsQuery.isLoading;
-  const showActiveClaimInfo = claimEligible && Boolean(activeClaim);
+  const showActiveClaimInfo = Boolean(activeClaim);
   const activeClaimApproved = activeClaim?.status === 'APPROVED';
   const ActiveClaimIcon = activeClaimApproved ? CheckCircle2 : Clock3;
 

@@ -1,4 +1,4 @@
-import { ArrowLeft, BadgeCheck, PackageOpen } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Clock3, PackageOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -8,6 +8,9 @@ import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ClaimForm } from '@/features/lost-found/claims/ClaimForm';
+import { claimsApi } from '@/features/lost-found/claims/claimsApi';
+import { useAuth } from '@/features/auth/AuthContext';
+import { canClaimItem, findActiveClaim } from '@/features/lost-found/items/claimEligibility';
 import { itemsApi } from '@/features/lost-found/items/itemsApi';
 import { enumLabel } from '@/lib/labels';
 import type { ItemStatus, LostFoundItem } from '@/types/lostFound';
@@ -26,9 +29,11 @@ function isClaimable(item: LostFoundItem): boolean {
 
 export function SubmitClaimPage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const itemId = searchParams.get('itemId') ?? '';
   const linkedLostItemId = searchParams.get('linkedLostItemId') ?? '';
+  const isClaimantRole = user?.role === 'STUDENT' || user?.role === 'EMPLOYEE';
 
   const itemQuery = useQuery({
     queryKey: ['lost-found-item', itemId],
@@ -42,19 +47,58 @@ export function SubmitClaimPage() {
     queryFn: () => itemsApi.list({ reportType: 'FOUND', limit: 100 }),
   });
 
+  const myFoundQuery = useQuery({
+    queryKey: ['lost-found-my-found-reports'],
+    enabled: !itemId,
+    queryFn: () => itemsApi.list({ mine: true, reportType: 'FOUND', limit: 100 }),
+  });
+
   const lostQuery = useQuery({
     queryKey: ['lost-found-my-lost-reports'],
     queryFn: () => itemsApi.list({ mine: true, reportType: 'LOST', limit: 100 }),
   });
 
-  const isLoading = itemQuery.isLoading || claimableQuery.isLoading || lostQuery.isLoading;
-  const hasError = itemQuery.isError || claimableQuery.isError || lostQuery.isError;
-
   const selectedItem = itemId ? itemQuery.data?.item ?? null : null;
-  const claimableItems = (claimableQuery.data?.data ?? []).filter(isClaimable);
+
+  const myItemClaimsQuery = useQuery({
+    queryKey: ['lost-found-claims', 'mine', 'item', selectedItem?.id],
+    enabled: Boolean(
+      selectedItem && isClaimantRole && selectedItem.reportType === 'FOUND',
+    ),
+    queryFn: () => {
+      if (!selectedItem) throw new Error('Missing item');
+      return claimsApi.list({ itemId: selectedItem.id, limit: 10 });
+    },
+  });
+
+  const isLoading =
+    itemQuery.isLoading ||
+    claimableQuery.isLoading ||
+    myFoundQuery.isLoading ||
+    lostQuery.isLoading ||
+    myItemClaimsQuery.isLoading;
+  const hasError =
+    itemQuery.isError ||
+    claimableQuery.isError ||
+    myFoundQuery.isError ||
+    lostQuery.isError ||
+    myItemClaimsQuery.isError;
+
+  const ownFoundIds = new Set((myFoundQuery.data?.data ?? []).map((item) => item.id));
+  const claimableItems = (claimableQuery.data?.data ?? []).filter(
+    (item) => isClaimable(item) && !ownFoundIds.has(item.id) && canClaimItem(user, item),
+  );
   const lostReports = (lostQuery.data?.data ?? []).filter((item) =>
     LINKABLE_LOST_STATUSES.includes(item.status),
   );
+  const activeClaim = findActiveClaim(myItemClaimsQuery.data?.data ?? []);
+  const selectedItemOwnedByUser = Boolean(
+    selectedItem?.reporter?.id && user?.id && selectedItem.reporter.id === user.id,
+  );
+  const selectedItemClaimable = Boolean(
+    selectedItem && isClaimable(selectedItem) && canClaimItem(user, selectedItem),
+  );
+  const activeClaimApproved = activeClaim?.status === 'APPROVED';
 
   return (
     <div className="space-y-6">
@@ -81,7 +125,9 @@ export function SubmitClaimPage() {
           onRetry={() => {
             void itemQuery.refetch();
             void claimableQuery.refetch();
+            void myFoundQuery.refetch();
             void lostQuery.refetch();
+            void myItemClaimsQuery.refetch();
           }}
         />
       ) : null}
@@ -93,14 +139,62 @@ export function SubmitClaimPage() {
         />
       ) : null}
 
-      {!isLoading && !hasError && selectedItem && !isClaimable(selectedItem) ? (
+      {!isLoading && !hasError && selectedItem && !selectedItemClaimable && !activeClaim ? (
         <ErrorState
           title={t('errors.forbiddenTitle')}
-          message={`${t('common.status')}: ${enumLabel('status', selectedItem.status)}`}
+          message={
+            selectedItemOwnedByUser
+              ? t('claims.cannotClaimOwnItem')
+              : `${t('common.status')}: ${enumLabel('status', selectedItem.status)}`
+          }
         />
       ) : null}
 
-      {!isLoading && !hasError && selectedItem && isClaimable(selectedItem) ? (
+      {!isLoading && !hasError && selectedItem && activeClaim ? (
+        <Card
+          className={
+            activeClaimApproved
+              ? 'border-emerald-300/70 bg-emerald-50/60'
+              : 'border-amber-300/70 bg-amber-50/60'
+          }
+        >
+          <CardContent className="flex flex-col gap-4 pt-5 sm:flex-row sm:items-center">
+            <span
+              className={
+                activeClaimApproved
+                  ? 'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-700'
+                  : 'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-500/10 text-amber-700'
+              }
+            >
+              <Clock3 className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <h2 className="font-display text-lg font-bold text-foreground">
+                {t(
+                  activeClaimApproved
+                    ? 'lostFound.claimApprovedTitle'
+                    : 'lostFound.claimActiveTitle',
+                )}
+              </h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {t(
+                  activeClaimApproved
+                    ? 'lostFound.claimApprovedDescription'
+                    : 'lostFound.claimActiveDescription',
+                )}
+              </p>
+            </div>
+            <Link
+              to="/lost-found/claims"
+              className="inline-flex h-11 w-full shrink-0 items-center justify-center rounded-md border border-input bg-card px-6 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground sm:w-auto"
+            >
+              {t('lostFound.claimViewMine')}
+            </Link>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {!isLoading && !hasError && selectedItem && selectedItemClaimable && !activeClaim ? (
         <Card>
           <CardHeader className="border-b">
             <CardTitle className="flex items-center gap-2 text-base">

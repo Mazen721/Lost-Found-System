@@ -194,18 +194,22 @@ export function ActivityLogsPage() {
                 setFrom(event.target.value);
                 setPage(1);
               }}
-              className="h-9 w-[150px]"
+              className="h-9 w-full sm:w-[150px]"
             />
+            <label htmlFor="activity-to" className="sr-only">
+              {t('lostFound.dateTo')}
+            </label>
             <Input
               id="activity-to"
               type="date"
+              aria-label={t('lostFound.dateTo')}
               value={to}
               min={from || undefined}
               onChange={(event) => {
                 setTo(event.target.value);
                 setPage(1);
               }}
-              className="h-9 w-[150px]"
+              className="h-9 w-full sm:w-[150px]"
             />
             {hasDateFilter ? (
               <Button

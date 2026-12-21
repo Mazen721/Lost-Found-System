@@ -1,5 +1,5 @@
 import { SearchX } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -14,7 +14,9 @@ import { ItemCard } from '@/features/lost-found/items/ItemCard';
 import { ItemPagination } from '@/features/lost-found/items/ItemPagination';
 import {
   EMPTY_ITEM_FILTERS,
-  initialBrowseFilters,
+  browseFiltersFromSearchParams,
+  browsePageFromSearchParams,
+  browseSearchParamsFromState,
   type ItemFilterState,
 } from '@/features/lost-found/items/browseFilters';
 import { ItemFilters } from '@/features/lost-found/items/ItemFilters';
@@ -30,42 +32,71 @@ export function BrowseItemsPage() {
   const { user } = useAuth();
   // Spec 003: SUPER_ADMIN does not get the report option anywhere.
   const canReport = user?.role !== 'SUPER_ADMIN';
-  const [searchParams] = useSearchParams();
-  // Spec 006: the home hero lands here with ?q= / ?category= applied.
-  const [filters, setFilters] = useState<ItemFilterState>(() =>
-    initialBrowseFilters(searchParams),
-  );
-  const [page, setPage] = useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters = useMemo(() => browseFiltersFromSearchParams(searchParams), [searchParams]);
+  const page = useMemo(() => browsePageFromSearchParams(searchParams), [searchParams]);
   const debouncedSearch = useDebouncedValue(filters.q);
+  const debouncedBuilding = useDebouncedValue(filters.building);
+  const debouncedColor = useDebouncedValue(filters.color);
+  const debouncedBrand = useDebouncedValue(filters.brand);
+
+  const replaceSearchParams = useCallback(
+    (nextFilters: ItemFilterState, nextPage: number) => {
+      setSearchParams(browseSearchParamsFromState(nextFilters, nextPage), { replace: true });
+    },
+    [setSearchParams],
+  );
+
+  const updateFilters = useCallback(
+    (patch: Partial<ItemFilterState>) => {
+      replaceSearchParams({ ...filters, ...patch }, 1);
+    },
+    [filters, replaceSearchParams],
+  );
+
+  const updatePage = useCallback(
+    (nextPage: number) => {
+      replaceSearchParams(filters, nextPage);
+    },
+    [filters, replaceSearchParams],
+  );
+
+  const resetFilters = useCallback(() => {
+    replaceSearchParams({ ...EMPTY_ITEM_FILTERS }, 1);
+  }, [replaceSearchParams]);
 
   const itemsQuery = useQuery({
-    queryKey: ['lost-found-items', 'browse', { ...filters, q: debouncedSearch, page }],
-    queryFn: () =>
-      itemsApi.list({
-        q: debouncedSearch || undefined,
-        reportType: filters.reportType === 'ALL' ? undefined : filters.reportType,
-        category: filters.category === 'ALL' ? undefined : filters.category,
-        building: filters.building || undefined,
-        color: filters.color || undefined,
-        brand: filters.brand || undefined,
-        status: filters.status === 'ALL' ? undefined : filters.status,
-        scope: 'active',
-        from: filters.from || undefined,
-        to: filters.to || undefined,
+    queryKey: [
+      'lost-found-items',
+      'browse',
+      {
+        ...filters,
+        q: debouncedSearch,
+        building: debouncedBuilding,
+        color: debouncedColor,
+        brand: debouncedBrand,
         page,
-        limit: PAGE_SIZE,
-      }),
+      },
+    ],
+    queryFn: ({ signal }) =>
+      itemsApi.list(
+        {
+          q: debouncedSearch.trim() || undefined,
+          reportType: filters.reportType === 'ALL' ? undefined : filters.reportType,
+          category: filters.category === 'ALL' ? undefined : filters.category,
+          building: debouncedBuilding.trim() || undefined,
+          color: debouncedColor.trim() || undefined,
+          brand: debouncedBrand.trim() || undefined,
+          status: filters.status === 'ALL' ? undefined : filters.status,
+          scope: 'active',
+          from: filters.from || undefined,
+          to: filters.to || undefined,
+          page,
+          limit: PAGE_SIZE,
+        },
+        { signal },
+      ),
   });
-
-  const updateFilters = (patch: Partial<ItemFilterState>) => {
-    setFilters((current) => ({ ...current, ...patch }));
-    setPage(1);
-  };
-
-  const resetFilters = () => {
-    setFilters({ ...EMPTY_ITEM_FILTERS });
-    setPage(1);
-  };
 
   const items = itemsQuery.data?.data ?? [];
   const total = itemsQuery.data?.total ?? 0;
@@ -170,7 +201,7 @@ export function BrowseItemsPage() {
             page={page}
             limit={PAGE_SIZE}
             total={total}
-            onPageChange={setPage}
+            onPageChange={updatePage}
           />
         </>
       )}

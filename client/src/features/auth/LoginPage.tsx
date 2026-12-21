@@ -88,9 +88,13 @@ function PortalBackdrop() {
   return (
     <>
       <img
-        src="/Mansoura%20National%20University%20Entrance.png"
+        src="/entrance.webp"
         alt=""
         aria-hidden="true"
+        width={1534}
+        height={1025}
+        decoding="async"
+        fetchPriority="high"
         className="pointer-events-none fixed inset-0 h-full w-full select-none object-cover object-center"
       />
       <div
@@ -103,7 +107,7 @@ function PortalBackdrop() {
 
 export function LoginPage() {
   const { t } = useTranslation();
-  const { user, login, demoLogin } = useAuth();
+  const { user, login, demoLogin, restoreError, retryRestore, isRestoring } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -166,10 +170,11 @@ export function LoginPage() {
       >
         <div className="flex flex-col items-center text-center">
           <img
-            src="/Mansoura%20National%20University%20Emblem.png"
+            src="/emblem.webp"
             alt={t('auth.universityEmblemAlt')}
             width={96}
             height={96}
+            decoding="async"
             className="h-24 w-24 rounded-full object-contain drop-shadow-sm"
           />
           <h1
@@ -182,6 +187,26 @@ export function LoginPage() {
             {t('auth.loginSubtitle')}
           </p>
         </div>
+
+        {restoreError ? (
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-start text-xs leading-relaxed text-destructive"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <p>{t('auth.restoreFailed')}</p>
+              <button
+                type="button"
+                onClick={() => void retryRestore()}
+                disabled={isRestoring}
+                className="rounded-md border border-destructive/30 bg-card px-2.5 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-60"
+              >
+                {t('common.retry')}
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <form className="mt-5 space-y-3.5" onSubmit={handleSubmit(onSubmit)} noValidate>
           {serverError ? (
