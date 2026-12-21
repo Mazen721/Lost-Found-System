@@ -124,6 +124,7 @@ describe('Spec 010 — Arabic-aware color filter', () => {
   it('treats «فضي», «سيلفر», "Silver" and "silver" as the same filter on seeded data', async () => {
     const expectedTotal = await LostFoundItem.countDocuments({
       colorGroup: 'silver',
+      status: { $in: ['OPEN', 'MATCH_CONFIRMED', 'CLAIM_UNDER_REVIEW'] },
     });
     expect(expectedTotal).toBeGreaterThan(0);
 

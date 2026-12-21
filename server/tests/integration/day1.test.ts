@@ -232,7 +232,8 @@ describe('Day 1 authentication and RBAC', () => {
       .expect(200);
   });
 
-  it('changes a password and requires the new password next time', async () => {
+  it('changes a password, revokes old tokens, and requires the new password next time', async () => {
+    const studentEmail = DEMO_ACCOUNTS.STUDENT.email;
     const newPassword = 'UpdatedCampus#2026';
 
     await request(app)
@@ -241,14 +242,42 @@ describe('Day 1 authentication and RBAC', () => {
       .send({ currentPassword: SEED_PASSWORD, newPassword })
       .expect(200);
 
-    await login(DEMO_ACCOUNTS.STUDENT.email, SEED_PASSWORD).expect(401);
-    await login(DEMO_ACCOUNTS.STUDENT.email, newPassword).expect(200);
+    // Every token issued before the password change is revoked immediately.
+    await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${tokens.get('STUDENT')}`)
+      .expect(401);
+
+    await login(studentEmail, SEED_PASSWORD).expect(401);
+    const relogin = await login(studentEmail, newPassword).expect(200);
+    const newToken = relogin.body.token as string;
+    tokens.set('STUDENT', newToken);
 
     await request(app)
       .patch('/api/v1/auth/change-password')
-      .set('Authorization', `Bearer ${tokens.get('STUDENT')}`)
+      .set('Authorization', `Bearer ${newToken}`)
       .send({ currentPassword: newPassword, newPassword: SEED_PASSWORD })
       .expect(200);
+
+    const restored = await login(studentEmail, SEED_PASSWORD).expect(200);
+    tokens.set('STUDENT', restored.body.token as string);
+  });
+
+  it('revokes the current token on logout', async () => {
+    const session = await login(DEMO_ACCOUNTS.EMPLOYEE.email, SEED_PASSWORD).expect(200);
+    const token = session.body.token as string;
+
+    const response = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(response.body).toEqual({ ok: true });
+
+    await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(401);
   });
 
   it('refuses an incorrect current password with 400', async () => {
