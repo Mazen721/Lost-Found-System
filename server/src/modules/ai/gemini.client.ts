@@ -28,11 +28,18 @@ function getClient(): GoogleGenAI {
   return client;
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  controller: AbortController,
+  timeoutMs: number,
+): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
 
   const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new AiTimeoutError()), timeoutMs);
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new AiTimeoutError());
+    }, timeoutMs);
   });
 
   return Promise.race([promise, timeout]).finally(() => {
@@ -75,8 +82,9 @@ function failureMessage(error: unknown): string {
 }
 
 /**
- * Calls Gemini with a hard 15 second timeout. Every failure is converted into a
- * structured fallback so callers can return HTTP 200 and keep the page usable.
+ * Calls Gemini with a hard 15 second timeout that also aborts the underlying
+ * request. Every failure is converted into a structured fallback so callers
+ * can return HTTP 200 and keep the page usable.
  */
 export async function generateGeminiText(
   prompt: string,
@@ -91,6 +99,8 @@ export async function generateGeminiText(
     };
   }
 
+  const controller = new AbortController();
+
   try {
     const response = await withTimeout(
       getClient().models.generateContent({
@@ -100,8 +110,10 @@ export async function generateGeminiText(
           systemInstruction,
           temperature: options.temperature ?? 0.2,
           maxOutputTokens: options.maxOutputTokens ?? 200,
+          abortSignal: controller.signal,
         },
       }),
+      controller,
       AI_TIMEOUT_MS,
     );
 
@@ -115,6 +127,10 @@ export async function generateGeminiText(
 
     return { available: true, text };
   } catch (error) {
-    return { available: false, message: failureMessage(error) };
+    const normalizedError =
+      controller.signal.aborted && !(error instanceof AiTimeoutError)
+        ? new AiTimeoutError()
+        : error;
+    return { available: false, message: failureMessage(normalizedError) };
   }
 }

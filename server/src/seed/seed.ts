@@ -12,6 +12,7 @@ import { Counter } from '../shared/models/Counter.model';
 import { COUNTER_PREFIXES } from '../shared/services/counter.service';
 import { Notification } from '../shared/models/Notification.model';
 import { ActivityLog } from '../shared/models/ActivityLog.model';
+import { createUserSchema } from '../modules/users/user.validation';
 import { seedDemoData, type DemoDataCounts } from './demoData';
 
 export const SEED_PASSWORD = 'Campus@2025';
@@ -253,8 +254,16 @@ function buildLocations(): Array<{
  * without an explicit override) the full Lost & Found demo dataset.
  */
 export async function seedDatabase(options: SeedOptions = {}): Promise<SeedReport> {
-  if (process.env.NODE_ENV === 'production') {
+  const nodeEnv = process.env.NODE_ENV;
+  if (nodeEnv === 'production') {
     throw new Error('The seed script refuses to run when NODE_ENV=production');
+  }
+
+  const wipeAllowed = nodeEnv === 'test' || process.env.ALLOW_DB_WIPE === 'true';
+  if (!wipeAllowed) {
+    throw new Error(
+      'Refusing to wipe the database without explicit confirmation. Set ALLOW_DB_WIPE=true to confirm this destructive seed.',
+    );
   }
 
   const ownsConnection = mongoose.connection.readyState === 0;
@@ -314,7 +323,6 @@ export async function seedDatabase(options: SeedOptions = {}): Promise<SeedRepor
         console.log(`Matches:     ${report.demo.matches}`);
         console.log(`Logs:        ${report.demo.activityLogs}`);
       }
-      console.log(`\nDemo password: ${SEED_PASSWORD}\n`);
       console.log('Demo accounts:');
       for (const role of ROLES) {
         const account = DEMO_ACCOUNTS[role];
@@ -331,11 +339,103 @@ export async function seedDatabase(options: SeedOptions = {}): Promise<SeedRepor
   }
 }
 
+export interface BootstrapAdminReport {
+  created: boolean;
+  email: string;
+}
+
+/**
+ * Safe production bootstrap: creates ONLY the initial SUPER_ADMIN from
+ * BOOTSTRAP_ADMIN_EMAIL + BOOTSTRAP_ADMIN_PASSWORD (optionally
+ * BOOTSTRAP_ADMIN_NAME / BOOTSTRAP_ADMIN_DEPARTMENT). Never wipes the
+ * database and never creates demo accounts.
+ */
+export async function bootstrapAdmin(): Promise<BootstrapAdminReport> {
+  const email = (process.env.BOOTSTRAP_ADMIN_EMAIL ?? '').trim().toLowerCase();
+  const password = process.env.BOOTSTRAP_ADMIN_PASSWORD ?? '';
+  const name = (process.env.BOOTSTRAP_ADMIN_NAME ?? '').trim() || 'Super Administrator';
+  const department = (process.env.BOOTSTRAP_ADMIN_DEPARTMENT ?? '').trim() || undefined;
+
+  if (!email) {
+    throw new Error('BOOTSTRAP_ADMIN_EMAIL is required to bootstrap the initial Super Admin');
+  }
+  if (!password) {
+    throw new Error('BOOTSTRAP_ADMIN_PASSWORD is required to bootstrap the initial Super Admin');
+  }
+
+  const validation = createUserSchema.safeParse({
+    name,
+    email,
+    password,
+    role: 'SUPER_ADMIN',
+    department,
+  });
+
+  if (!validation.success) {
+    const details = validation.error.issues
+      .map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`)
+      .join('; ');
+    throw new Error(`Invalid bootstrap admin configuration — ${details}`);
+  }
+
+  const ownsConnection = mongoose.connection.readyState === 0;
+  if (ownsConnection) {
+    await mongoose.connect(env.MONGODB_URI);
+  }
+
+  try {
+    const existing = await User.findOne({ email: validation.data.email }).select('_id role');
+
+    if (existing) {
+      if (existing.role !== 'SUPER_ADMIN') {
+        throw new Error(
+          'An account with BOOTSTRAP_ADMIN_EMAIL already exists with a different role',
+        );
+      }
+      return { created: false, email: validation.data.email };
+    }
+
+    const passwordHash = await hashPassword(validation.data.password);
+    await User.create({
+      name: validation.data.name,
+      email: validation.data.email,
+      passwordHash,
+      role: 'SUPER_ADMIN',
+      department: validation.data.department,
+      isActive: true,
+      tokenVersion: 0,
+    });
+
+    return { created: true, email: validation.data.email };
+  } finally {
+    if (ownsConnection) {
+      await mongoose.disconnect();
+    }
+  }
+}
+
 if (require.main === module) {
-  void seedDatabase()
+  const isBootstrap = process.argv.includes('--bootstrap-admin');
+
+  const run = isBootstrap
+    ? bootstrapAdmin().then((report) => {
+        console.log(
+          report.created
+            ? `Bootstrapped initial SUPER_ADMIN ${report.email}`
+            : `SUPER_ADMIN ${report.email} already exists; no changes made`,
+        );
+      })
+    : seedDatabase().then(() => undefined);
+
+  void run
     .then(() => process.exit(0))
     .catch((error: unknown) => {
-      console.error('[campuscare-lostfound] seed failed', error);
+      console.error(
+        isBootstrap
+          ? '[campuscare-lostfound] admin bootstrap failed'
+          : '[campuscare-lostfound] seed failed',
+        error,
+      );
       process.exit(1);
     });
 }

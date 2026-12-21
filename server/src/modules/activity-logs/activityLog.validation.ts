@@ -8,7 +8,7 @@ export const listActivityLogsQuerySchema = z
     actorId: objectId.optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
-    page: z.coerce.number().int().min(1).optional(),
+    page: z.coerce.number().int().min(1).max(500).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
   })
   .refine((value) => !value.from || !value.to || value.from <= value.to, {

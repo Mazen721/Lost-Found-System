@@ -1,7 +1,11 @@
-import { addMonths, format, startOfMonth } from 'date-fns';
 import ExcelJS from 'exceljs';
 import { Types } from 'mongoose';
 import { LOST_FOUND_CATEGORIES } from '../../config/constants';
+import {
+  addCairoMonths,
+  formatCairoDate,
+  startOfCairoMonth,
+} from '../../shared/utils/cairoTime';
 import { Location } from '../locations/location.model';
 import { LostFoundItem } from '../lost-found/items/lostFoundItem.model';
 import {
@@ -133,9 +137,13 @@ async function monthLocationRows(monthStart: Date, nextMonthStart: Date) {
 export async function buildMonthlyReport(
   now: Date = new Date(),
 ): Promise<{ buffer: Buffer; filename: string }> {
-  const monthStart = startOfMonth(now);
-  const nextMonthStart = addMonths(monthStart, 1);
+  const monthStart = startOfCairoMonth(now);
+  const nextMonthStart = addCairoMonths(monthStart, 1);
   const createdInMonth = { createdAt: { $gte: monthStart, $lt: nextMonthStart } };
+
+  // DB-13: load the completed-claims dataset once and share it across the
+  // value, recovery and returns sheets.
+  const completedClaims = await loadCompletedClaims({ withItemValue: true });
 
   const [
     lostThisMonth,
@@ -145,16 +153,14 @@ export async function buildMonthlyReport(
     valueStats,
     recoveryStats,
     stale,
-    completedClaims,
   ] = await Promise.all([
     LostFoundItem.countDocuments({ reportType: 'LOST', ...createdInMonth }),
     LostFoundItem.countDocuments({ reportType: 'FOUND', ...createdInMonth }),
     monthCategoryRows(monthStart, nextMonthStart),
     monthLocationRows(monthStart, nextMonthStart),
-    getValueStats(now),
-    getRecoveryStats(),
+    getValueStats(now, completedClaims),
+    getRecoveryStats(completedClaims),
     computeStaleItems(now),
-    loadCompletedClaims(),
   ]);
 
   const returnsThisMonth = selectCanonicalReturns(completedClaims).filter(
@@ -181,10 +187,12 @@ export async function buildMonthlyReport(
   const monthLabel = new Intl.DateTimeFormat('ar-EG', {
     month: 'long',
     year: 'numeric',
+    timeZone: 'Africa/Cairo',
   }).format(now);
   const generatedAt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
     dateStyle: 'medium',
     timeStyle: 'short',
+    timeZone: 'Africa/Cairo',
   }).format(now);
   summary.addRow(['الشهر', monthLabel]);
   summary.addRow(['تاريخ إنشاء التقرير', generatedAt]);
@@ -295,6 +303,6 @@ export async function buildMonthlyReport(
   const data = await workbook.xlsx.writeBuffer();
   return {
     buffer: Buffer.from(data as unknown as Uint8Array),
-    filename: `تقرير-المفقودات-${format(now, 'yyyy-MM')}.xlsx`,
+    filename: `تقرير-المفقودات-${formatCairoDate(now, 'yyyy-MM')}.xlsx`,
   };
 }
