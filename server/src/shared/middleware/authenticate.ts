@@ -1,7 +1,8 @@
 import type { Request } from 'express';
+import type { HydratedDocument } from 'mongoose';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
 import { env } from '../../config/env';
-import { User } from '../../modules/auth/user.model';
+import { User, type IUser } from '../../modules/auth/user.model';
 import { ApiError } from '../utils/ApiError';
 import { asyncHandler } from '../utils/asyncHandler';
 
@@ -24,7 +25,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
 
   let payload: JwtPayload;
   try {
-    const verified = jwt.verify(token, env.JWT_SECRET);
+    const verified = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
     if (typeof verified === 'string') {
       throw new Error('Unexpected JWT payload');
     }
@@ -37,12 +38,19 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     throw ApiError.unauthorized('Your session is invalid or has expired', 'sessionExpired');
   }
 
-  const user = await User.findById(payload.sub);
+  const user = await User.findById(payload.sub)
+    .select('role isActive tokenVersion')
+    .lean();
 
   if (!user || !user.isActive) {
     throw ApiError.unauthorized('This account is inactive or no longer exists', 'accountInactive');
   }
 
-  req.user = user;
+  const tokenVersion = (payload.tv ?? 0) as number;
+  if (tokenVersion !== (user.tokenVersion ?? 0)) {
+    throw ApiError.unauthorized('Your session is invalid or has expired', 'sessionExpired');
+  }
+
+  req.user = user as unknown as HydratedDocument<IUser>;
   next();
 });

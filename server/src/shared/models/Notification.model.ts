@@ -36,6 +36,7 @@ const notificationSchema = new Schema<INotification>(
 );
 
 notificationSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
+notificationSchema.index({ userId: 1, createdAt: -1 });
 
 export const Notification =
   (models.Notification as Model<INotification> | undefined) ??

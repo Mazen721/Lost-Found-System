@@ -34,6 +34,11 @@ export const ITEM_TRANSITIONS: readonly ItemTransitionRule[] = [
     actors: ['SYSTEM'],
   },
   {
+    from: 'MATCH_CONFIRMED',
+    to: 'OPEN',
+    actors: ['SYSTEM', 'LOST_FOUND_MANAGER', 'SUPER_ADMIN'],
+  },
+  {
     from: 'CLAIM_UNDER_REVIEW',
     to: 'APPROVED_FOR_HANDOVER',
     actors: ['LOST_FOUND_MANAGER'],
@@ -61,12 +66,12 @@ export const ITEM_TRANSITIONS: readonly ItemTransitionRule[] = [
   {
     from: 'CLAIM_UNDER_REVIEW',
     to: 'CLOSED',
-    actors: ['LOST_FOUND_MANAGER', 'REPORTER'],
+    actors: ['LOST_FOUND_MANAGER'],
   },
   {
     from: 'APPROVED_FOR_HANDOVER',
     to: 'CLOSED',
-    actors: ['LOST_FOUND_MANAGER', 'REPORTER'],
+    actors: ['LOST_FOUND_MANAGER'],
   },
 ];
 
