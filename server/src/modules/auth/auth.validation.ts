@@ -20,8 +20,10 @@ export const changePasswordSchema = z.object({
     .min(1, 'Current password is required'),
   newPassword: z
     .string({ required_error: 'New password is required' })
-    .min(8, 'New password must be at least 8 characters')
-    .max(72, 'New password must be 72 characters or fewer'),
+    .min(10, 'New password must be at least 10 characters')
+    .max(72, 'New password must be 72 characters or fewer')
+    .regex(/[A-Za-z]/, 'New password must include at least one letter')
+    .regex(/[0-9]/, 'New password must include at least one digit'),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

@@ -29,6 +29,7 @@ export function ItemCard({ item }: ItemCardProps) {
   const categoryStyle = getCategoryStyle(item.category);
   const FallbackIcon = categoryStyle.icon;
 
+
   return (
     <Link
       to={`/lost-found/items/${item.id}`}

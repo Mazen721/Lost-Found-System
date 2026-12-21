@@ -31,6 +31,7 @@ import { ItemGallery } from '@/features/lost-found/items/ItemGallery';
 import { formatLocation, tr } from '@/i18n/localize';
 import { ApiError, getErrorMessage } from '@/lib/api';
 import { enumLabel } from '@/lib/labels';
+import { isStaffRole } from '@/lib/permissions';
 import { formatDate } from '@/lib/utils';
 import type { ClaimReviewAction } from '@/types/claims';
 
@@ -51,7 +52,7 @@ export function ClaimDetailPage() {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
-  const isManager = user?.role === 'LOST_FOUND_MANAGER';
+  const isStaff = isStaffRole(user?.role);
   const [reviewAction, setReviewAction] = useState<ClaimReviewAction | null>(null);
   const [handoverOpen, setHandoverOpen] = useState(false);
 
@@ -92,12 +93,18 @@ export function ClaimDetailPage() {
   }
 
   const managerActions =
-    isManager && claim.status === 'PENDING_REVIEW' ? (
-      <Button variant="outline" onClick={() => setReviewAction('START_VERIFICATION')}>
-        <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-        {t('claims.startVerificationAction')}
-      </Button>
-    ) : isManager && claim.status === 'UNDER_VERIFICATION' ? (
+    isStaff && claim.status === 'PENDING_REVIEW' ? (
+      <>
+        <Button variant="outline" onClick={() => setReviewAction('REJECT')}>
+          <XCircle className="h-4 w-4" aria-hidden="true" />
+          {t('claims.rejectAction')}
+        </Button>
+        <Button variant="outline" onClick={() => setReviewAction('START_VERIFICATION')}>
+          <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+          {t('claims.startVerificationAction')}
+        </Button>
+      </>
+    ) : isStaff && claim.status === 'UNDER_VERIFICATION' ? (
       <>
         <Button variant="outline" onClick={() => setReviewAction('REJECT')}>
           <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -108,7 +115,7 @@ export function ClaimDetailPage() {
           {t('claims.approveAction')}
         </Button>
       </>
-    ) : isManager && claim.status === 'APPROVED' ? (
+    ) : isStaff && claim.status === 'APPROVED' ? (
       <Button onClick={() => setHandoverOpen(true)}>
         <Handshake className="h-4 w-4" aria-hidden="true" />
         {t('claims.recordHandoverAction')}
@@ -216,7 +223,7 @@ export function ClaimDetailPage() {
             </Card>
           ) : null}
 
-          {isManager && claim.item?.privateIdentificationDetails ? (
+          {isStaff && claim.item?.privateIdentificationDetails ? (
             <Card className="border-amber-300/70 bg-amber-50/60">
               <CardHeader className="border-b border-amber-200/70">
                 <CardTitle className="flex items-center gap-2 text-base">

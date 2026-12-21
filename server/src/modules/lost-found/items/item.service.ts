@@ -6,11 +6,16 @@ import { logActivity } from '../../../shared/services/activityLog.service';
 import { nextNumber } from '../../../shared/services/counter.service';
 import { ApiError } from '../../../shared/utils/ApiError';
 import { paginate, parsePagination } from '../../../shared/utils/paginate';
+import { withTransaction } from '../../../shared/utils/withTransaction';
+import { invalidateDashboardCache } from '../../dashboard/dashboard.service';
 import { Location } from '../../locations/location.model';
 import { getPostingSettings } from '../../moderation/moderation.service';
-import { canonicalColorGroup } from '../matches/matching-text';
-import { runMatchingFor } from '../matches/matching.runner';
+import { ClaimRequest } from '../claims/claimRequest.model';
+import { canonicalColorGroup, normalizeText } from '../matches/matching-text';
+import { enqueueMatching } from '../matches/matching.runner';
+import { ItemMatch } from '../matches/itemMatch.model';
 import {
+  buildSearchText,
   LostFoundItem,
   type ILostFoundItem,
 } from './lostFoundItem.model';
@@ -148,12 +153,10 @@ async function loadItem(
   includePrivate: boolean,
   includeValue = false,
 ): Promise<PopulatedItem> {
-  const query = LostFoundItem.findById(id)
-    .populate(LOCATION_POPULATION)
-    .populate(REPORTER_POPULATION);
+  const query = LostFoundItem.findById(id).populate(LOCATION_POPULATION);
 
   if (includePrivate) {
-    query.select('+privateIdentificationDetails');
+    query.populate(REPORTER_POPULATION).select('+privateIdentificationDetails');
   }
   if (includeValue) {
     query.select(VALUE_FIELDS_SELECT);
@@ -201,70 +204,78 @@ export async function createItem(
     }
   }
 
-  const reportNumber = await nextNumber('LF');
   const estimate = estimateItemValue({
     category: input.category,
     brand: input.brand,
     title: input.itemTitle,
     description: input.description,
   });
-  const item = await LostFoundItem.create({
-    reportNumber,
-    reportType: input.reportType,
-    itemTitle: input.itemTitle,
-    description: input.description,
-    privateIdentificationDetails: input.privateIdentificationDetails,
-    category: input.category,
-    color: input.color,
-    colorGroup: canonicalColorGroup(input.color),
-    brand: input.brand,
-    locationId: input.locationId,
-    locationDetails: input.locationDetails,
-    occurrenceDate: input.occurrenceDate,
-    images,
-    reporterId: actor.id,
-    status: 'OPEN',
-    publicationStatus,
-    estimatedValueEGP: estimate.valueEGP,
-    valueSource: 'AUTO',
+  const created = await withTransaction(async (session) => {
+    const reportNumber = await nextNumber('LF', session);
+    const [item] = await LostFoundItem.create(
+      [
+        {
+          reportNumber,
+          reportType: input.reportType,
+          itemTitle: input.itemTitle,
+          description: input.description,
+          searchText: buildSearchText(input.itemTitle, input.description),
+          privateIdentificationDetails: input.privateIdentificationDetails,
+          category: input.category,
+          color: input.color,
+          colorGroup: canonicalColorGroup(input.color),
+          brand: input.brand,
+          locationId: input.locationId,
+          locationDetails: input.locationDetails,
+          occurrenceDate: input.occurrenceDate,
+          images,
+          reporterId: actor.id,
+          status: 'OPEN',
+          publicationStatus,
+          estimatedValueEGP: estimate.valueEGP,
+          valueSource: 'AUTO',
+        },
+      ],
+      { session },
+    );
+
+    if (!item) {
+      throw new Error('Unable to create the lost and found item');
+    }
+
+    await logActivity(
+      {
+        actorId: actor.id,
+        action: 'ITEM_REPORTED',
+        entityType: 'LostFoundItem',
+        entityId: item._id,
+        description: `Reported ${input.reportType.toLowerCase()} item ${reportNumber} — ${input.itemTitle}`,
+        descriptionKey: 'itemReported',
+        params: { reportType: input.reportType, code: reportNumber, title: input.itemTitle },
+        metadata: {
+          reportType: input.reportType,
+          category: input.category,
+          locationId: input.locationId,
+          images: images.length,
+          publicationStatus,
+        },
+      },
+      session,
+    );
+
+    return item;
   });
 
-  await logActivity({
-    actorId: actor.id,
-    action: 'ITEM_REPORTED',
-    entityType: 'LostFoundItem',
-    entityId: item._id,
-    description: `Reported ${input.reportType.toLowerCase()} item ${reportNumber} — ${input.itemTitle}`,
-    descriptionKey: 'itemReported',
-    params: { reportType: input.reportType, code: reportNumber, title: input.itemTitle },
-    metadata: {
-      reportType: input.reportType,
-      category: input.category,
-      locationId: input.locationId,
-      images: images.length,
-      publicationStatus,
-    },
-  });
-
-  // Production-readiness pass (2026-11-22): matching used to run
-  // synchronously inside this request — an unbounded scan of every OPEN
-  // opposite-type item with one awaited write per candidate — making
-  // "report item" the slowest endpoint under load (51s avg at 100 VU in
-  // the baseline load test). Suggestions are not needed to answer the
-  // reporter, so the run now happens in the background; failures are
-  // logged, never surfaced to the user, and managers can still force a
-  // synchronous recalculation via POST /items/:id/recalculate.
-  // Spec 012: an item waiting for publication approval must never
-  // produce match suggestions — matching runs on approval instead.
+  invalidateDashboardCache();
+  // Spec 012: an item waiting for publication approval must never produce
+  // match suggestions — matching is enqueued on approval instead.
   if (publicationStatus === 'PUBLISHED') {
-    void runMatchingFor(item._id.toString()).catch((error: unknown) => {
-      console.error('[campuscare] background matching failed', error);
-    });
+    await enqueueMatching(created._id.toString());
   }
 
   const includeValue = isStaffRole(actor.role);
   return serializeItem(
-    await loadItem(item._id.toString(), true, includeValue),
+    await loadItem(created._id.toString(), true, includeValue),
     true,
     includeValue,
   );
@@ -281,6 +292,7 @@ export async function listItems(
 }> {
   const { page, limit } = parsePagination(query);
   const filter: FilterQuery<ILostFoundItem> = {};
+  const isStaff = isStaffRole(actor.role);
 
   if (query.mine) {
     filter.reporterId = new Types.ObjectId(actor.id);
@@ -291,8 +303,25 @@ export async function listItems(
     filter.publicationStatus = { $nin: ['PENDING_APPROVAL', 'REJECTED'] };
   }
 
+  const restrictedBrowse = !isStaff && !query.mine;
+
+  if (restrictedBrowse) {
+    if (query.scope === 'archived') {
+      throw ApiError.forbidden(
+        'Only Lost & Found Managers can view archived items',
+        'managerArchivedOnly',
+      );
+    }
+    if (query.status && !BROWSE_ACTIVE_STATUSES.includes(query.status)) {
+      throw ApiError.forbidden(
+        'Archived and closed items are not available for public browsing',
+        'archivedItemsForbidden',
+      );
+    }
+  }
+
   if (query.scope === 'archived') {
-    if (actor.role !== 'LOST_FOUND_MANAGER' && actor.role !== 'SUPER_ADMIN') {
+    if (!isStaff && !query.mine) {
       throw ApiError.forbidden(
         'Only Lost & Found Managers can view archived items',
         'managerArchivedOnly',
@@ -311,6 +340,10 @@ export async function listItems(
     }
   } else if (query.status) {
     filter.status = query.status;
+  } else if (restrictedBrowse) {
+    // Default browsing and scope=all never expose archived/closed statuses
+    // to non-staff callers.
+    filter.status = { $in: BROWSE_ACTIVE_STATUSES };
   }
 
   if (query.reportType) filter.reportType = query.reportType;
@@ -342,13 +375,31 @@ export async function listItems(
   }
 
   if (query.q) {
-    const pattern = new RegExp(escapeRegExp(query.q), 'i');
+    const normalizedQuery = normalizeText(query.q);
+    const reportNumberPattern = new RegExp(
+      `^${escapeRegExp(query.q.trim())}`,
+      'i',
+    );
+    const normalizedPattern = normalizedQuery
+      ? new RegExp(escapeRegExp(normalizedQuery), 'i')
+      : null;
+    const rawPattern = new RegExp(escapeRegExp(query.q), 'i');
     filter.$or = [
-      { reportNumber: pattern },
-      { itemTitle: pattern },
-      { itemTitleAr: pattern },
-      { description: pattern },
-      { descriptionAr: pattern },
+      { reportNumber: reportNumberPattern },
+      ...(normalizedPattern
+        ? [
+            { searchText: normalizedPattern },
+            { itemTitle: rawPattern },
+            { itemTitleAr: rawPattern },
+            { description: rawPattern },
+            { descriptionAr: rawPattern },
+          ]
+        : [
+            { itemTitle: rawPattern },
+            { itemTitleAr: rawPattern },
+            { description: rawPattern },
+            { descriptionAr: rawPattern },
+          ]),
     ];
   }
 
@@ -420,13 +471,39 @@ export async function getItem(
   id: string,
 ): Promise<SerializedItem> {
   const includeValue = isStaffRole(actor.role);
-  const item = await loadItem(id, true, includeValue);
-  assertItemVisible(actor, item);
-  const reporterId = objectIdOf(item.reporterId);
+  // DB-16: fetch only the minimal public document first (select:false keeps
+  // private details/value out, and no reporter populate is issued).
+  const publicItem = await loadItem(id, false, false);
+  // Spec 012: unpublished items 404 for everyone but reporter/SUPER_ADMIN.
+  assertItemVisible(actor, publicItem);
+  const reporterId = objectIdOf(publicItem.reporterId);
   const isReporter = reporterId === actor.id;
   const isPrivileged = isReporter || includeValue;
 
-  return serializeItem(item, isPrivileged, includeValue);
+  if (
+    !isPrivileged &&
+    (publicItem.status === 'APPROVED_FOR_HANDOVER' ||
+      publicItem.status === 'RETURNED' ||
+      publicItem.status === 'CLOSED')
+  ) {
+    const hasClaim = await ClaimRequest.exists({
+      itemId: publicItem._id,
+      claimantId: new Types.ObjectId(actor.id),
+    });
+    if (!hasClaim) {
+      throw ApiError.forbidden(
+        'You do not have access to archived or closed items',
+        'itemAccessForbidden',
+      );
+    }
+  }
+
+  if (!isPrivileged) {
+    return serializeItem(publicItem, false, false);
+  }
+
+  const fullItem = await loadItem(id, true, includeValue);
+  return serializeItem(fullItem, true, includeValue);
 }
 
 export async function updateItem(
@@ -460,6 +537,17 @@ export async function updateItem(
     (input.category !== undefined && input.category !== item.category) ||
     ('brand' in input && (input.brand ?? undefined) !== (item.brand ?? undefined));
 
+  const matchingInputChanged =
+    (input.itemTitle !== undefined && input.itemTitle !== item.itemTitle) ||
+    (input.description !== undefined && input.description !== item.description) ||
+    (input.category !== undefined && input.category !== item.category) ||
+    ('color' in input && (input.color ?? undefined) !== (item.color ?? undefined)) ||
+    ('brand' in input && (input.brand ?? undefined) !== (item.brand ?? undefined)) ||
+    (input.locationId !== undefined &&
+      input.locationId !== item.locationId.toString()) ||
+    (input.occurrenceDate !== undefined &&
+      input.occurrenceDate.getTime() !== item.occurrenceDate.getTime());
+
   const isReporter = item.reporterId.toString() === actor.id;
   const isManager =
     actor.role === 'LOST_FOUND_MANAGER' || actor.role === 'SUPER_ADMIN';
@@ -488,6 +576,26 @@ export async function updateItem(
   }
 
   if (input.status === 'CLOSED') {
+    const activeClaims = await ClaimRequest.find({
+      itemId: item._id,
+      status: { $in: ['PENDING_REVIEW', 'UNDER_VERIFICATION', 'APPROVED'] },
+    })
+      .select('status')
+      .lean();
+
+    if (activeClaims.some((claim) => claim.status === 'APPROVED')) {
+      throw ApiError.conflict(
+        'Items with an approved claim cannot be closed',
+        'cannotCloseItemWithApprovedClaim',
+      );
+    }
+    if (activeClaims.length > 0) {
+      throw ApiError.conflict(
+        'Items with active claims cannot be closed',
+        'cannotCloseItemWithActiveClaims',
+      );
+    }
+
     if (isReporter && !isManager) {
       if (item.reportType !== 'LOST') {
         throw ApiError.forbidden(
@@ -547,7 +655,27 @@ export async function updateItem(
     item.valueSource = 'AUTO';
   }
 
+  item.searchText = buildSearchText(
+    item.itemTitle,
+    item.itemTitleAr,
+    item.description,
+    item.descriptionAr,
+  );
+
   await item.save();
+
+  if (item.status !== 'OPEN') {
+    await ItemMatch.deleteMany({
+      status: 'SUGGESTED',
+      $or: [{ lostItemId: item._id }, { foundItemId: item._id }],
+    });
+  } else if (
+    matchingInputChanged &&
+    item.publicationStatus !== 'PENDING_APPROVAL' &&
+    item.publicationStatus !== 'REJECTED'
+  ) {
+    await enqueueMatching(item._id.toString());
+  }
 
   const closed = input.status === 'CLOSED';
   await logActivity({
@@ -565,6 +693,8 @@ export async function updateItem(
       fields: fieldChanges.map(([key]) => key),
     },
   });
+
+  invalidateDashboardCache();
 
   return getItem(actor, id);
 }
@@ -610,6 +740,8 @@ export async function adjustItemValue(
       previousSource,
     },
   });
+
+  invalidateDashboardCache();
 
   return getItem(actor, id);
 }

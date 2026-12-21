@@ -43,6 +43,12 @@ export function buildErrorBody(
   };
 }
 
+interface HttpErrorLike {
+  type?: unknown;
+  status?: unknown;
+  statusCode?: unknown;
+}
+
 export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   if (res.headersSent) {
     next(error);
@@ -92,11 +98,37 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
     return;
   }
 
+  const httpError = error as HttpErrorLike | null | undefined;
+  const errorType = typeof httpError?.type === 'string' ? httpError.type : undefined;
+
+  if (errorType === 'entity.too.large') {
+    res.status(413).json(
+      buildErrorBody('PAYLOAD_TOO_LARGE', 'The request body is too large', {
+        messageKey: 'payloadTooLarge',
+      }),
+    );
+    return;
+  }
+
+  if (errorType === 'encoding.unsupported' || errorType === 'charset.unsupported') {
+    res.status(415).json(
+      buildErrorBody(
+        'UNSUPPORTED_MEDIA_TYPE',
+        'The request encoding or charset is not supported',
+        { messageKey: 'unsupportedMediaType' },
+      ),
+    );
+    return;
+  }
+
   const duplicateKey = error as { code?: number; keyValue?: Record<string, unknown> };
   if (duplicateKey.code === 11_000) {
+    if (env.IS_PRODUCTION) {
+      console.warn('[campuscare] duplicate record conflict', duplicateKey.keyValue);
+    }
     res.status(409).json(
       buildErrorBody('DUPLICATE', 'A record with these details already exists', {
-        details: duplicateKey.keyValue,
+        ...(env.IS_PRODUCTION ? {} : { details: duplicateKey.keyValue }),
         messageKey: 'duplicateRecord',
       }),
     );

@@ -1,12 +1,4 @@
-import {
-  addDays,
-  addMonths,
-  format,
-  startOfDay,
-  startOfMonth,
-  subDays,
-  subMonths,
-} from 'date-fns';
+import { subDays } from 'date-fns';
 import { Types } from 'mongoose';
 import {
   CLAIM_STATUSES,
@@ -17,8 +9,17 @@ import {
   type ReportType,
   type Role,
 } from '../../config/constants';
+import { env } from '../../config/env';
 import { ActivityLog } from '../../shared/models/ActivityLog.model';
 import { Notification } from '../../shared/models/Notification.model';
+import {
+  CAIRO_TIMEZONE,
+  addCairoDays,
+  addCairoMonths,
+  formatCairoDate,
+  startOfCairoDay,
+  startOfCairoMonth,
+} from '../../shared/utils/cairoTime';
 import { applyNotificationLocalization } from '../../shared/utils/notificationLocalization';
 import { User } from '../auth/user.model';
 import { AiInsightCache, type InsightContent } from '../ai/aiInsightCache.model';
@@ -282,6 +283,52 @@ export interface StudentDashboard {
       createdAt: Date;
     }>;
   };
+}
+
+// ---------------------------------------------------------------------------
+// Bounded in-memory dashboard cache (production/development only)
+// ---------------------------------------------------------------------------
+
+const DASHBOARD_CACHE_TTL_MS = 60_000;
+const DASHBOARD_CACHE_MAX_ENTRIES = 50;
+
+interface DashboardCacheEntry {
+  expiresAt: number;
+  value: DashboardResponse;
+}
+
+const dashboardCache = new Map<string, DashboardCacheEntry>();
+
+/** Clears cached dashboard payloads after item/claim/match mutations. */
+export function invalidateDashboardCache(): void {
+  dashboardCache.clear();
+}
+
+function dashboardCacheEnabled(): boolean {
+  return env.NODE_ENV !== 'test';
+}
+
+function readDashboardCache(key: string): DashboardResponse | undefined {
+  if (!dashboardCacheEnabled()) return undefined;
+  const entry = dashboardCache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= Date.now()) {
+    dashboardCache.delete(key);
+    return undefined;
+  }
+  // Refresh recency for simple insertion-order eviction.
+  dashboardCache.delete(key);
+  dashboardCache.set(key, entry);
+  return entry.value;
+}
+
+function writeDashboardCache(key: string, value: DashboardResponse): void {
+  if (!dashboardCacheEnabled()) return;
+  if (!dashboardCache.has(key) && dashboardCache.size >= DASHBOARD_CACHE_MAX_ENTRIES) {
+    const oldest = dashboardCache.keys().next().value;
+    if (oldest !== undefined) dashboardCache.delete(oldest);
+  }
+  dashboardCache.set(key, { value, expiresAt: Date.now() + DASHBOARD_CACHE_TTL_MS });
 }
 
 export type DashboardResponse = AdminDashboard | ManagerDashboard | StudentDashboard;
@@ -616,16 +663,28 @@ export function summarizeRecovery(
 }
 
 /** Loads the completed claims the canonical machinery runs on. */
-export async function loadCompletedClaims(): Promise<CanonicalClaim[]> {
+export async function loadCompletedClaims(options: {
+  withItemValue?: boolean;
+} = {}): Promise<CanonicalClaim[]> {
+  if (options.withItemValue) {
+    const claims = await ClaimRequest.find({ status: 'COMPLETED' })
+      .select('itemId linkedLostItemId handover updatedAt createdAt')
+      .populate('itemId', '+estimatedValueEGP')
+      .lean();
+    return claims as unknown as CanonicalClaim[];
+  }
+
   const claims = await ClaimRequest.find({ status: 'COMPLETED' })
     .select('itemId linkedLostItemId handover updatedAt createdAt')
     .lean();
   return claims as unknown as CanonicalClaim[];
 }
 
-export async function getRecoveryStats(): Promise<RecoveryStats> {
+export async function getRecoveryStats(
+  preloadedClaims?: readonly CanonicalClaim[],
+): Promise<RecoveryStats> {
   const [claims, totalLostReports] = await Promise.all([
-    loadCompletedClaims(),
+    preloadedClaims ? Promise.resolve([...preloadedClaims]) : loadCompletedClaims(),
     LostFoundItem.countDocuments({ reportType: 'LOST', publicationStatus: { $nin: ['PENDING_APPROVAL', 'REJECTED'] } }),
   ]);
   const canonical = selectCanonicalReturns(claims);
@@ -785,17 +844,16 @@ function sumReturnedItemValues(
   return sums;
 }
 
-export async function getValueStats(now: Date = new Date()): Promise<ValueStats> {
-  const monthStart = startOfMonth(now);
-  const nextMonthStart = addMonths(monthStart, 1);
+export async function getValueStats(
+  now: Date = new Date(),
+  preloadedCompletedClaims?: readonly CanonicalClaim[],
+): Promise<ValueStats> {
+  const monthStart = startOfCairoMonth(now);
+  const nextMonthStart = addCairoMonths(monthStart, 1);
   const inCurrentMonth = (date: Date): boolean =>
     date >= monthStart && date < nextMonthStart;
 
-  // Production-readiness pass (2026-11-22): the lost-side sums used to
-  // load EVERY lost item into JS. They are now two aggregation sums in
-  // the database (total + current month) with identical semantics
-  // (missing estimatedValueEGP counts as 0 via $ifNull).
-  const [lostAgg, completedClaims] = await Promise.all([
+  const [lostRows, completedClaims] = await Promise.all([
     LostFoundItem.aggregate<{ totalEGP: number; thisMonthEGP: number }>([
       { $match: { reportType: 'LOST', publicationStatus: { $nin: ['PENDING_APPROVAL', 'REJECTED'] } } },
       {
@@ -819,15 +877,17 @@ export async function getValueStats(now: Date = new Date()): Promise<ValueStats>
         },
       },
     ]),
-    ClaimRequest.find({ status: 'COMPLETED' })
-      .select('itemId linkedLostItemId handover updatedAt createdAt')
-      .populate('itemId', '+estimatedValueEGP')
-      .lean(),
+    preloadedCompletedClaims
+      ? Promise.resolve([...preloadedCompletedClaims])
+      : ClaimRequest.find({ status: 'COMPLETED' })
+          .select('itemId linkedLostItemId handover updatedAt createdAt')
+          .populate('itemId', '+estimatedValueEGP')
+          .lean(),
   ]);
 
   const lost: ValueSums = {
-    totalEGP: lostAgg[0]?.totalEGP ?? 0,
-    thisMonthEGP: lostAgg[0]?.thisMonthEGP ?? 0,
+    totalEGP: lostRows[0]?.totalEGP ?? 0,
+    thisMonthEGP: lostRows[0]?.thisMonthEGP ?? 0,
   };
   // Spec 011: the canonical winner decides which handover instant
   // buckets an item's value, so the value figures and the recovery
@@ -1237,7 +1297,6 @@ async function getStudentDashboard(
   range: PeriodRange,
 ): Promise<StudentDashboard> {
   const userId = new Types.ObjectId(actor.id);
-  const rangeMatch = createdAtMatch(range);
 
   const [
     claimStatusRows,
@@ -1248,19 +1307,19 @@ async function getStudentDashboard(
     recentNotifications,
   ] = await Promise.all([
     ClaimRequest.aggregate<CountRow>([
-      { $match: { claimantId: userId, ...rangeMatch } },
+      { $match: { claimantId: userId } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]),
-    ClaimRequest.find({ claimantId: userId, ...rangeMatch })
+    ClaimRequest.find({ claimantId: userId })
       .sort({ createdAt: -1 })
       .limit(5)
       .populate('itemId', 'itemTitle itemTitleAr category images')
       .lean(),
     LostFoundItem.aggregate<CountRow>([
-      { $match: { reporterId: userId, ...rangeMatch } },
+      { $match: { reporterId: userId } },
       { $group: { _id: '$reportType', count: { $sum: 1 } } },
     ]),
-    LostFoundItem.find({ reporterId: userId, ...rangeMatch })
+    LostFoundItem.find({ reporterId: userId })
       .sort({ createdAt: -1 })
       .limit(5)
       .select('reportNumber reportType itemTitle itemTitleAr category status images createdAt')
@@ -1347,21 +1406,35 @@ export async function getDashboard(
   actor: DashboardActor,
   period: DashboardPeriod,
 ): Promise<DashboardResponse> {
+  const cacheKey =
+    actor.role === 'STUDENT' || actor.role === 'EMPLOYEE'
+      ? `${actor.role}:${actor.id}:${period}`
+      : `${actor.role}:${period}`;
+  const cached = readDashboardCache(cacheKey);
+  if (cached) return cached;
+
   const range = resolvePeriodRange(period);
+  let response: DashboardResponse;
 
   switch (actor.role) {
     case 'SUPER_ADMIN':
-      return getAdminDashboard(period, range);
+      response = await getAdminDashboard(period, range);
+      break;
     case 'LOST_FOUND_MANAGER':
-      return getManagerDashboard(period, range);
+      response = await getManagerDashboard(period, range);
+      break;
     case 'STUDENT':
     case 'EMPLOYEE':
-      return getStudentDashboard(actor, period, range);
+      response = await getStudentDashboard(actor, period, range);
+      break;
     default: {
       const exhaustive: never = actor.role;
       throw new Error(`Unsupported dashboard role: ${String(exhaustive)}`);
     }
   }
+
+  writeDashboardCache(cacheKey, response);
+  return response;
 }
 
 // ---------------------------------------------------------------------------
@@ -1396,40 +1469,42 @@ export interface ActivityBucketWindow {
 /**
  * Ordered, contiguous bucket windows for a range, always ending with the
  * bucket that contains `now`: 7 daily buckets for `week`, 30 for `month`,
- * 12 monthly buckets for `year`. Boundaries are server-local (date-fns),
- * matching how the seed and the rest of the dashboard treat days.
+ * 12 monthly buckets for `year`. Boundaries use the explicit Africa/Cairo
+ * calendar so DST and host timezone can never shift a bucket.
  */
 export function buildActivityBuckets(
   range: ActivityRange,
   now: Date = new Date(),
 ): { granularity: 'day' | 'month'; buckets: ActivityBucketWindow[] } {
   if (range === 'year') {
-    const first = startOfMonth(subMonths(now, 11));
+    const currentMonthStart = startOfCairoMonth(now);
+    const first = addCairoMonths(currentMonthStart, -11);
     return {
       granularity: 'month',
       buckets: Array.from({ length: 12 }, (_, index) => {
-        const start = addMonths(first, index);
+        const start = addCairoMonths(first, index);
         return {
-          key: format(start, 'yyyy-MM'),
-          date: format(start, 'yyyy-MM-dd'),
+          key: formatCairoDate(start, 'yyyy-MM'),
+          date: formatCairoDate(start, 'yyyy-MM-dd'),
           start,
-          end: addMonths(start, 1),
+          end: addCairoMonths(start, 1),
         };
       }),
     };
   }
 
   const days = range === 'week' ? 7 : 30;
-  const first = startOfDay(subDays(now, days - 1));
+  const todayStart = startOfCairoDay(now);
+  const first = addCairoDays(todayStart, -(days - 1));
   return {
     granularity: 'day',
     buckets: Array.from({ length: days }, (_, index) => {
-      const start = addDays(first, index);
+      const start = addCairoDays(first, index);
       return {
-        key: format(start, 'yyyy-MM-dd'),
-        date: format(start, 'yyyy-MM-dd'),
+        key: formatCairoDate(start, 'yyyy-MM-dd'),
+        date: formatCairoDate(start, 'yyyy-MM-dd'),
         start,
-        end: addDays(start, 1),
+        end: addCairoDays(start, 1),
       };
     }),
   };
@@ -1501,38 +1576,79 @@ export async function getActivitySeries(
 ): Promise<ActivitySeries> {
   const { granularity, buckets } = buildActivityBuckets(range, now);
   const windowStart = buckets[0]!.start;
+  const windowEnd = buckets[buckets.length - 1]!.end;
+  const dateFormat = granularity === 'month' ? '%Y-%m' : '%Y-%m-%d';
 
-  const [items, completedClaims] = await Promise.all([
-    LostFoundItem.find({ createdAt: { $gte: windowStart }, publicationStatus: { $nin: ['PENDING_APPROVAL', 'REJECTED'] } })
-      .select('reportType createdAt')
-      .lean(),
-    // Production-readiness pass (2026-11-22): previously EVERY completed
-    // claim ever was loaded; only claims whose effective return date
-    // (handover.handedOverAt, falling back to updatedAt) falls inside the
-    // window can land in a bucket, so the window is pushed into the query.
-    ClaimRequest.find({
-      status: 'COMPLETED',
-      $or: [
-        { 'handover.handedOverAt': { $gte: windowStart } },
-        { 'handover.handedOverAt': null, updatedAt: { $gte: windowStart } },
-      ],
-    })
-      .select('handover updatedAt')
-      .lean(),
+  const [itemRows, handoverRows] = await Promise.all([
+    LostFoundItem.aggregate<{
+      _id: { key: string; reportType: ReportType };
+      count: number;
+    }>([
+      {
+        $match: {
+          createdAt: { $gte: windowStart, $lt: windowEnd },
+          publicationStatus: { $nin: ['PENDING_APPROVAL', 'REJECTED'] },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            key: {
+              $dateToString: {
+                format: dateFormat,
+                date: '$createdAt',
+                timezone: CAIRO_TIMEZONE,
+              },
+            },
+            reportType: '$reportType',
+          },
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+    ClaimRequest.aggregate<{ _id: string; count: number }>([
+      { $match: { status: 'COMPLETED' } },
+      {
+        $addFields: {
+          handoverAt: { $ifNull: ['$handover.handedOverAt', '$updatedAt'] },
+        },
+      },
+      {
+        $match: {
+          handoverAt: { $gte: windowStart, $lt: windowEnd },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: dateFormat,
+              date: '$handoverAt',
+              timezone: CAIRO_TIMEZONE,
+            },
+          },
+          count: { $sum: 1 },
+        },
+      },
+    ]),
   ]);
 
-  const itemDates = (reportType: ReportType): Date[] =>
-    items
-      .filter((item) => item.reportType === reportType)
-      .map((item) => item.createdAt);
-  const handoverDates = completedClaims.map(
-    (claim) => claim.handover?.handedOverAt ?? claim.updatedAt,
-  );
+  const lost = new Map<string, number>();
+  const found = new Map<string, number>();
+  for (const row of itemRows) {
+    const target = row._id.reportType === 'LOST' ? lost : found;
+    const key = row._id.key;
+    target.set(key, (target.get(key) ?? 0) + row.count);
+  }
+  const returned = new Map<string, number>();
+  for (const row of handoverRows) {
+    returned.set(row._id, row.count);
+  }
 
   return assembleActivitySeries(range, granularity, buckets, {
-    lost: bucketizeDates(buckets, itemDates('LOST')),
-    found: bucketizeDates(buckets, itemDates('FOUND')),
-    returned: bucketizeDates(buckets, handoverDates),
+    lost,
+    found,
+    returned,
   });
 }
 
@@ -1540,23 +1656,21 @@ interface InsightClaimDetail {
   claimNumber: string;
   status: ClaimStatus;
   createdAt: Date;
-  claimantId?: { name?: string; email?: string } | null;
-  itemId?: { reportNumber?: string; itemTitle?: string; itemTitleAr?: string } | null;
+  itemId?: { reportNumber?: string } | null;
 }
 
 interface InsightMatchDetail {
   score: number;
   level: string;
-  lostItemId?: { reportNumber?: string; itemTitle?: string; itemTitleAr?: string } | null;
-  foundItemId?: { reportNumber?: string; itemTitle?: string; itemTitleAr?: string } | null;
+  lostItemId?: { reportNumber?: string } | null;
+  foundItemId?: { reportNumber?: string } | null;
 }
 
 interface InsightActivityDetail {
   action: string;
   entityType: string;
-  description: string;
   createdAt: Date;
-  actorId?: { name?: string; role?: Role } | null;
+  actorId?: { role?: Role } | null;
 }
 
 /**
@@ -1595,14 +1709,15 @@ export async function getLostFoundInsightStats(
     ClaimRequest.find({ status: { $in: ['PENDING_REVIEW', 'UNDER_VERIFICATION', 'APPROVED'] } })
       .sort({ createdAt: 1 })
       .limit(8)
-      .populate('claimantId', 'name email')
-      .populate('itemId', 'reportNumber itemTitle itemTitleAr')
+      .select('claimNumber status createdAt itemId')
+      .populate('itemId', 'reportNumber')
       .lean<InsightClaimDetail[]>(),
     ItemMatch.find({ status: 'SUGGESTED' })
       .sort({ score: -1 })
       .limit(6)
-      .populate('lostItemId', 'reportNumber itemTitle itemTitleAr')
-      .populate('foundItemId', 'reportNumber itemTitle itemTitleAr')
+      .select('score level lostItemId foundItemId')
+      .populate('lostItemId', 'reportNumber')
+      .populate('foundItemId', 'reportNumber')
       .lean<InsightMatchDetail[]>(),
   ]);
 
@@ -1619,16 +1734,12 @@ export async function getLostFoundInsightStats(
       score: match.score,
       level: match.level,
       lostCode: match.lostItemId?.reportNumber ?? null,
-      lostTitle: localize(match.lostItemId?.itemTitle, match.lostItemId?.itemTitleAr),
       foundCode: match.foundItemId?.reportNumber ?? null,
-      foundTitle: localize(match.foundItemId?.itemTitle, match.foundItemId?.itemTitleAr),
     })),
     activeClaims: pendingClaimsList.map((claim) => ({
       code: claim.claimNumber,
       status: claim.status,
-      claimant: claim.claimantId?.name ?? 'Unknown claimant',
       itemCode: claim.itemId?.reportNumber ?? null,
-      itemTitle: localize(claim.itemId?.itemTitle, claim.itemId?.itemTitleAr),
       daysOpen: ageInDays(claim.createdAt, now),
     })),
   };
@@ -1645,14 +1756,15 @@ export async function getLostFoundInsightStats(
     await Promise.all([
       getAdminDashboard(period, range),
       User.find({ isActive: false })
-        .select('name email role department departmentAr')
+        .select('role department departmentAr')
         .limit(10)
-        .lean<Array<{ name: string; email: string; role: Role; department?: string; departmentAr?: string }>>(),
+        .lean<Array<{ role: Role; department?: string; departmentAr?: string }>>(),
       Location.countDocuments({ isActive: false }),
       ActivityLog.find({})
         .sort({ createdAt: -1 })
         .limit(10)
-        .populate('actorId', 'name role')
+        .select('action entityType createdAt actorId')
+        .populate('actorId', 'role')
         .lean<InsightActivityDetail[]>(),
     ]);
 
@@ -1667,8 +1779,6 @@ export async function getLostFoundInsightStats(
       inactive: Math.max(0, adminDashboard.totals.users - adminDashboard.totals.activeUsers),
       byRole: adminDashboard.analytics.usersByRole,
       inactiveAccounts: inactiveUsers.map((user) => ({
-        name: user.name,
-        email: user.email,
         role: user.role,
         department: localize(user.department, user.departmentAr),
       })),
@@ -1687,9 +1797,7 @@ export async function getLostFoundInsightStats(
     recentActivity: recentLogs.map((log) => ({
       action: log.action,
       entityType: log.entityType,
-      actor: log.actorId?.name ?? 'System',
       actorRole: log.actorId?.role ?? null,
-      description: log.description,
       createdAt: log.createdAt,
     })),
   };

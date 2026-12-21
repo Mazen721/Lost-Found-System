@@ -103,8 +103,10 @@ describe('toPublicItem projection', () => {
       locationType: 'ROOM',
     });
     expect(result.images).toEqual([
-      { url: 'https://cdn.example.com/backpack.jpg', publicId: 'campuscare/backpack' },
+      { url: 'https://cdn.example.com/backpack.jpg' },
     ]);
+    expect(result.images[0]).not.toHaveProperty('publicId');
+    expect(JSON.stringify(result)).not.toContain('campuscare/backpack');
   });
 
   it('returns a null location when the reference is not populated', () => {

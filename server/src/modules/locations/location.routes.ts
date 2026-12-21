@@ -7,12 +7,14 @@ import {
   deactivateLocation,
   listLocations,
   updateLocation,
+  updateLocationStatus,
 } from './location.controller';
 import {
   createLocationSchema,
   listLocationsQuerySchema,
   locationIdSchema,
   updateLocationSchema,
+  updateLocationStatusSchema,
 } from './location.validation';
 
 export const locationRouter = Router();
@@ -26,6 +28,14 @@ locationRouter.post(
   authorizeRoles('SUPER_ADMIN'),
   validate(createLocationSchema),
   createLocation,
+);
+
+locationRouter.patch(
+  '/:id/status',
+  authorizeRoles('SUPER_ADMIN'),
+  validate(locationIdSchema, 'params'),
+  validate(updateLocationStatusSchema),
+  updateLocationStatus,
 );
 
 locationRouter.patch(

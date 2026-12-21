@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../../../shared/middleware/authenticate';
 import { authorizeRoles } from '../../../shared/middleware/authorizeRoles';
+import { uploadLimiter } from '../../../shared/middleware/rateLimit';
 import { uploadRequestImages } from '../../../shared/middleware/upload';
 import { validate } from '../../../shared/middleware/validate';
 import {
@@ -26,6 +27,7 @@ lostFoundItemRouter.use(authenticate);
 lostFoundItemRouter.post(
   '/',
   authorizeRoles('STUDENT', 'EMPLOYEE', 'LOST_FOUND_MANAGER', 'SUPER_ADMIN'),
+  uploadLimiter,
   uploadRequestImages,
   validate(createItemSchema),
   createItem,

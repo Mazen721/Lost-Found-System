@@ -11,6 +11,7 @@ export interface IUser {
   departmentAr?: string;
   contactPhone?: string;
   isActive: boolean;
+  tokenVersion: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -34,6 +35,7 @@ const userSchema = new Schema<IUser>(
     departmentAr: { type: String, trim: true, maxlength: 120 },
     contactPhone: { type: String, trim: true, maxlength: 40 },
     isActive: { type: Boolean, default: true },
+    tokenVersion: { type: Number, default: 0 },
   },
   {
     timestamps: true,
@@ -42,6 +44,7 @@ const userSchema = new Schema<IUser>(
       transform: (_document, returned) => {
         const safe = returned as unknown as Record<string, unknown>;
         delete safe.passwordHash;
+        delete safe.tokenVersion;
         return safe;
       },
     },
@@ -50,8 +53,7 @@ const userSchema = new Schema<IUser>(
 
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ role: 1, isActive: 1 });
-// Production-readiness pass (2026-11-22): admin user list sorts newest-first.
-userSchema.index({ createdAt: -1 });
+userSchema.index({ createdAt: -1, name: 1 });
 
 export const User =
   (models.User as Model<IUser> | undefined) ?? model<IUser>('User', userSchema);

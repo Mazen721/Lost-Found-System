@@ -54,7 +54,9 @@ export function ConfirmDialog({
             disabled={isLoading}
             onClick={(event) => {
               event.preventDefault();
-              void onConfirm();
+              void Promise.resolve()
+                .then(() => onConfirm())
+                .catch(() => undefined);
             }}
           >
             {isLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}

@@ -187,7 +187,13 @@ export async function updateLocation(
     await assertUniqueCombination(buildingName, floor, room, id);
   }
 
-  Object.assign(location, input);
+  for (const [key, value] of Object.entries(input)) {
+    if (value === null) {
+      location.set(key, undefined);
+    } else if (value !== undefined) {
+      location.set(key, value);
+    }
+  }
   await location.save();
 
   await logActivity({
@@ -208,9 +214,10 @@ export async function updateLocation(
   return serializeLocation(location);
 }
 
-export async function deactivateLocation(
+export async function updateLocationStatus(
   actorId: string,
   id: string,
+  isActive: boolean,
 ): Promise<SerializedLocation> {
   const location = await Location.findById(id);
 
@@ -218,17 +225,17 @@ export async function deactivateLocation(
     throw ApiError.notFound('Location not found', 'locationNotFound');
   }
 
-  if (location.isActive) {
-    location.isActive = false;
+  if (location.isActive !== isActive) {
+    location.isActive = isActive;
     await location.save();
 
     await logActivity({
       actorId,
-      action: 'LOCATION_DEACTIVATED',
+      action: isActive ? 'LOCATION_ACTIVATED' : 'LOCATION_DEACTIVATED',
       entityType: 'Location',
       entityId: location._id,
-      description: `Deactivated location ${location.buildingName}, ${location.floor}, Room ${location.room}`,
-      descriptionKey: 'locationDeactivated',
+      description: `${isActive ? 'Activated' : 'Deactivated'} location ${location.buildingName}, ${location.floor}, Room ${location.room}`,
+      descriptionKey: isActive ? 'locationActivated' : 'locationDeactivated',
       params: {
         building: { en: location.buildingName, ar: location.buildingNameAr },
         floor: { en: location.floor, ar: location.floorAr },
@@ -239,4 +246,18 @@ export async function deactivateLocation(
   }
 
   return serializeLocation(location);
+}
+
+export async function deactivateLocation(
+  actorId: string,
+  id: string,
+): Promise<SerializedLocation> {
+  return updateLocationStatus(actorId, id, false);
+}
+
+export async function reactivateLocation(
+  actorId: string,
+  id: string,
+): Promise<SerializedLocation> {
+  return updateLocationStatus(actorId, id, true);
 }

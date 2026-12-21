@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { claimsApi } from '@/features/lost-found/claims/claimsApi';
 import { getErrorMessage } from '@/lib/api';
+import { invalidateLostFoundCaches } from '@/lib/queryInvalidation';
 import type { ClaimRecord } from '@/types/claims';
 
 interface HandoverDialogProps {
@@ -47,7 +48,7 @@ export function HandoverDialog({ claim, open, onOpenChange }: HandoverDialogProp
         notes: notes.trim() || undefined,
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['lost-found-claims'] });
+      void invalidateLostFoundCaches(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['lost-found-claim', claim.id] });
       void queryClient.invalidateQueries({ queryKey: ['lost-found-item', claim.item?.id] });
       toast.success(t('claims.handoverSuccess'));

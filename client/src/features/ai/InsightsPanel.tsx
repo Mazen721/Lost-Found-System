@@ -1,5 +1,5 @@
 import { RefreshCw, Sparkles, TriangleAlert, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -145,6 +145,10 @@ export function InsightsPanel({
   const { t } = useTranslation();
   const [period, setPeriod] = useState<InsightsPeriod>(defaultPeriod);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    setPeriod(defaultPeriod);
+  }, [defaultPeriod]);
   const queryKey = [
     scope === 'admin' ? 'admin-insights' : 'lost-found-insights',
     period,

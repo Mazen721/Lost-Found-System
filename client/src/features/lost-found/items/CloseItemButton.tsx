@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/AuthContext';
 import { itemsApi } from '@/features/lost-found/items/itemsApi';
 import { getErrorMessage } from '@/lib/api';
+import { isStaffRole } from '@/lib/permissions';
+import { invalidateLostFoundCaches } from '@/lib/queryInvalidation';
 import type { LostFoundItem } from '@/types/lostFound';
 
 interface CloseItemButtonProps {
@@ -21,17 +23,17 @@ export function CloseItemButton({ item }: CloseItemButtonProps) {
   const [open, setOpen] = useState(false);
 
   const isReporter = item.reporter?.id === user?.id;
-  const isManager = user?.role === 'LOST_FOUND_MANAGER';
+  const isStaff = isStaffRole(user?.role);
   const isFinalStatus = item.status === 'RETURNED' || item.status === 'CLOSED';
   const reporterCanClose =
     isReporter && item.reportType === 'LOST' && item.status === 'OPEN';
-  const canClose = !isFinalStatus && (isManager || reporterCanClose);
+  const canClose = !isFinalStatus && (isStaff || reporterCanClose);
 
   const closeMutation = useMutation({
     mutationFn: () => itemsApi.close(item.id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['lost-found-item', item.id] });
-      await queryClient.invalidateQueries({ queryKey: ['lost-found-items'] });
+      await invalidateLostFoundCaches(queryClient);
       toast.success(t('lostFound.itemClosedSuccess'));
       setOpen(false);
     },
@@ -51,7 +53,7 @@ export function CloseItemButton({ item }: CloseItemButtonProps) {
         onClick={() => setOpen(true)}
       >
         <ArchiveX className="h-4 w-4" aria-hidden="true" />
-        {isManager ? t('lostFound.closeItem') : t('lostFound.closeReport')}
+        {isStaff ? t('lostFound.closeItem') : t('lostFound.closeReport')}
       </Button>
 
       <ConfirmDialog
@@ -59,15 +61,15 @@ export function CloseItemButton({ item }: CloseItemButtonProps) {
         onOpenChange={setOpen}
         title={t('lostFound.closeConfirmTitle')}
         description={
-          isManager
+          isStaff
             ? t('lostFound.closeConfirmManager')
             : t('lostFound.closeConfirmReporter')
         }
         confirmLabel={t('lostFound.closeReport')}
         tone="destructive"
         isLoading={closeMutation.isPending}
-        onConfirm={async () => {
-          await closeMutation.mutateAsync();
+        onConfirm={() => {
+          closeMutation.mutate();
         }}
       />
     </>

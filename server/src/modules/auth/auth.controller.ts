@@ -6,6 +6,7 @@ import {
   demoLogin as demoLoginService,
   getCurrentUser,
   login as loginService,
+  logout as logoutService,
 } from './auth.service';
 import type {
   ChangePasswordInput,
@@ -40,4 +41,13 @@ export const changePassword = asyncHandler(async (req: Request, res: Response) =
 
   await changePasswordService(req.user._id.toString(), req.body as ChangePasswordInput);
   res.status(200).json({ message: 'Password updated successfully', messageKey: 'passwordUpdated' });
+});
+
+export const logout = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.user) {
+    throw ApiError.unauthorized();
+  }
+
+  await logoutService(req.user._id.toString());
+  res.status(200).json({ ok: true });
 });

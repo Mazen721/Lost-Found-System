@@ -1,0 +1,39 @@
+[Unit]
+Description=CampusCare Lost & Found backup (MongoDB dump + uploads archive)
+Documentation=file:///opt/campuscare/deploy/VPS_DEPLOYMENT.md
+After=network-online.target mongod.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+# MONGODB_URI / RETENTION_DAYS etc. from server/.env, with optional overrides.
+EnvironmentFile=/opt/campuscare/server/.env
+EnvironmentFile=-/etc/default/campuscare-backup
+ExecStart=/bin/bash /opt/campuscare/deploy/scripts/backup.sh
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h
+
+# Hardening — backup reads MongoDB over loopback, reads uploads/.env as root
+# (CAP_DAC_READ_SEARCH / CAP_DAC_OVERRIDE) and writes only /var/backups/campuscare.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+AmbientCapabilities=
+ReadWritePaths=/var/backups/campuscare

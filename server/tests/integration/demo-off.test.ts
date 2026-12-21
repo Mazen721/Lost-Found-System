@@ -19,8 +19,8 @@ beforeAll(async () => {
 
 describe('Demo mode disabled', () => {
   it('keeps the public health check available', async () => {
-    const response = await request(app).get('/health').expect(200);
-    expect(response.body).toEqual({ status: 'ok' });
+    const response = await request(app).get('/health').expect(503);
+    expect(response.body).toEqual({ status: 'degraded', db: 'disconnected' });
   });
 
   it('does not register the demo-login route', async () => {

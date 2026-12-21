@@ -88,6 +88,7 @@ function ItemImageView({
       src={currentSrc}
       alt={alt}
       loading="lazy"
+      decoding="async"
       className={cn(className, imgClassName)}
       onError={() => setStage((current) => nextImageStageOnError(current))}
     />

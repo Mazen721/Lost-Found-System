@@ -112,7 +112,7 @@ describe('Day 6 — demo seed (T067)', () => {
     expect(await AiInsightCache.countDocuments({})).toBe(2);
   });
 
-  it('seeds demo numbers separately and leaves counters zeroed', async () => {
+  it('seeds demo numbers separately and initializes counters above the seeded maximum', async () => {
     const seededItem = await LostFoundItem.findOne({
       reportNumber: 'LF-2001',
     }).lean();
@@ -120,7 +120,9 @@ describe('Day 6 — demo seed (T067)', () => {
 
     const counters = await Counter.find({}).lean();
     expect(counters).toHaveLength(2);
-    expect(counters.every((counter) => counter.seq === 0)).toBe(true);
+    const byId = new Map(counters.map((counter) => [counter._id, counter.seq]));
+    expect(byId.get('LF')).toBeGreaterThanOrEqual(62);
+    expect(byId.get('CLM')).toBeGreaterThanOrEqual(21);
   });
 });
 
@@ -148,7 +150,7 @@ describe('Day 6 — dashboard (T060)', () => {
       totalLostItems: 30,
       totalFoundItems: 32,
       openLostItems: 6,
-      openFoundItems: 5,
+      openFoundItems: 4,
       pendingMatches: 3,
       pendingClaims: 2,
       underVerificationClaims: 2,

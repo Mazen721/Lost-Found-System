@@ -30,30 +30,34 @@ export function ItemGallery({ images, itemTitle }: ItemGalleryProps) {
   return (
     <>
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {images.map((image, index) => (
-          <li key={`${image.publicId}-${index}`}>
-            <button
-              type="button"
-              onClick={() => {
-                setInitialIndex(index);
-                setOpen(true);
-              }}
-              className="group relative block aspect-[4/3] w-full overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              aria-label={t('lostFound.openPhotoAria', { index: index + 1, total: images.length })}
-            >
-              <ItemImage
-                src={image.url}
-                alt={t('lostFound.itemPhoto', { title: itemTitle })}
-                className="h-full w-full object-cover"
-                imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
-                placeholderClassName="text-muted-foreground"
-                icon={ImageOff}
-                iconClassName="h-8 w-8"
-                iconStrokeWidth={1.6}
-              />
-            </button>
-          </li>
-        ))}
+        {images.map((image, index) => {
+          return (
+            <li key={`${image.publicId}-${index}`}>
+              <button
+                type="button"
+                onClick={() => {
+                  setInitialIndex(index);
+                  setOpen(true);
+                }}
+                className="group relative block aspect-[4/3] w-full overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed"
+                aria-label={t('lostFound.openPhotoAria', { index: index + 1, total: images.length })}
+              >
+                <ItemImage
+                  src={image.url}
+                  width={960}
+                  alt={t('lostFound.itemPhoto', { title: itemTitle })}
+                  className="h-full w-full object-cover"
+                  imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
+                  placeholderClassName="text-muted-foreground"
+                  icon={ImageOff}
+                  iconClassName="h-8 w-8"
+                  iconStrokeWidth={1.6}
+                  label={t('lostFound.noPhoto')}
+                />
+              </button>
+            </li>
+          );
+        })}
       </ul>
 
       <Lightbox

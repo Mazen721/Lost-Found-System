@@ -68,7 +68,7 @@ export function StaleItemsSection({
                       {item.imageUrl ? (
                         <ItemImage
                           src={item.imageUrl}
-                          width={480}
+                          width={160}
                           alt=""
                           className="h-full w-full object-cover"
                           icon={FallbackIcon}

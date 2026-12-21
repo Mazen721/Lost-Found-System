@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
+import { useAuth } from '@/features/auth/AuthContext';
 import { usersApi } from '@/features/users/usersApi';
 import { getErrorMessage } from '@/lib/api';
 import { enumLabel } from '@/lib/labels';
@@ -96,9 +97,11 @@ interface UserFormDialogProps {
 
 export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps) {
   const { t } = useTranslation();
+  const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
   const isEditing = Boolean(user);
+  const isEditingSelf = Boolean(user && currentUser && user.id === currentUser.id);
 
   const schema = useMemo(() => createUserFormSchema(t, isEditing), [t, isEditing]);
 
@@ -132,18 +135,35 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
 
   const saveUser = useMutation({
     mutationFn: (values: UserFormValues) => {
-      const shared = {
-        name: values.name,
-        email: values.email,
-        role: values.role,
-        department: values.department?.trim() || undefined,
-        departmentAr: values.departmentAr?.trim() || undefined,
-        contactPhone: values.contactPhone?.trim() || undefined,
-      };
+      const name = values.name;
+      const email = values.email;
+      const role = isEditingSelf && user ? user.role : values.role;
+      const department = values.department?.trim() ?? '';
+      const departmentAr = values.departmentAr?.trim() ?? '';
+      const contactPhone = values.contactPhone?.trim() ?? '';
 
-      return user
-        ? usersApi.update(user.id, shared)
-        : usersApi.create({ ...shared, password: values.password ?? '' });
+      if (user) {
+        // Send empty strings on edit so cleared optional fields are
+        // explicitly present in the update payload (server removes them).
+        return usersApi.update(user.id, {
+          name,
+          email,
+          role,
+          department,
+          departmentAr,
+          contactPhone,
+        });
+      }
+
+      return usersApi.create({
+        name,
+        email,
+        role,
+        department: department || undefined,
+        departmentAr: departmentAr || undefined,
+        contactPhone: contactPhone || undefined,
+        password: values.password ?? '',
+      });
     },
   });
 
@@ -222,19 +242,45 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
               </FormField>
             ) : null}
 
-            <FormField id="user-role" label={t('auth.role')} error={errors.role?.message} required>
-              <select
-                id="user-role"
-                className="flex h-10 w-full rounded-md border border-input bg-card px-3 text-base shadow-sm lg:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                aria-invalid={Boolean(errors.role)}
-                {...register('role')}
-              >
-                {ROLES.map((role: Role) => (
-                  <option key={role} value={role}>
-                    {enumLabel('role', role)}
-                  </option>
-                ))}
-              </select>
+            <FormField
+              id="user-role"
+              label={t('auth.role')}
+              error={errors.role?.message}
+              hint={isEditingSelf ? t('users.roleLockedSelf') : undefined}
+              required
+            >
+              {isEditingSelf ? (
+                <>
+                  <select
+                    id="user-role"
+                    disabled
+                    value={user?.role ?? 'STUDENT'}
+                    onChange={() => undefined}
+                    className="flex h-10 w-full rounded-md border border-input bg-card px-3 text-base shadow-sm disabled:cursor-not-allowed disabled:opacity-60 lg:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                    aria-invalid={Boolean(errors.role)}
+                  >
+                    {ROLES.map((role: Role) => (
+                      <option key={role} value={role}>
+                        {enumLabel('role', role)}
+                      </option>
+                    ))}
+                  </select>
+                  <input type="hidden" {...register('role')} />
+                </>
+              ) : (
+                <select
+                  id="user-role"
+                  className="flex h-10 w-full rounded-md border border-input bg-card px-3 text-base shadow-sm lg:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  aria-invalid={Boolean(errors.role)}
+                  {...register('role')}
+                >
+                  {ROLES.map((role: Role) => (
+                    <option key={role} value={role}>
+                      {enumLabel('role', role)}
+                    </option>
+                  ))}
+                </select>
+              )}
             </FormField>
 
             <FormField id="user-department" label={t('users.department')} error={errors.department?.message}>

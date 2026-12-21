@@ -5,7 +5,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -13,19 +13,28 @@ import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { InsightsPanel } from '@/features/ai/InsightsPanel';
 import { AdminDashboard } from '@/features/dashboard/AdminDashboard';
 import { ManagerDashboard } from '@/features/dashboard/ManagerDashboard';
 import { StudentDashboard } from '@/features/dashboard/StudentDashboard';
 import { DashboardPeriodSelect } from '@/features/dashboard/DashboardPeriodSelect';
 import { dashboardApi } from '@/features/dashboard/dashboardApi';
 import { useAuth } from '@/features/auth/AuthContext';
+import {
+  MANAGER_TRIAGE_CLAIMS_QUERY_KEY,
+  fetchManagerTriageClaims,
+} from '@/features/dashboard/managerTriageQueries';
 import { tr } from '@/i18n/localize';
 import { getErrorMessage } from '@/lib/api';
 import { enumLabel } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import type { Role } from '@/types/auth';
 import type { DashboardPeriod, DashboardResponse } from '@/types/dashboard';
+
+const InsightsPanel = lazy(() =>
+  import('@/features/ai/InsightsPanel').then((module) => ({
+    default: module.InsightsPanel,
+  })),
+);
 
 interface PortalHeaderSpec {
   subtitleKey: string;
@@ -85,6 +94,23 @@ export function DashboardPage() {
     queryKey: ['dashboard', user?.id, user?.role, period],
     queryFn: () => dashboardApi.get(period),
     enabled: Boolean(user),
+  });
+
+  const isManager = user?.role === 'LOST_FOUND_MANAGER';
+  const isStaff = isManager || user?.role === 'SUPER_ADMIN';
+
+  // Start panel data in parallel with GET /dashboard so the activity
+  // chart and triage ledger never waterfall behind the main payload.
+  useQuery({
+    queryKey: ['dashboard', 'activity-series', 'month'],
+    queryFn: () => dashboardApi.getActivitySeries('month'),
+    enabled: isStaff,
+  });
+
+  useQuery({
+    queryKey: MANAGER_TRIAGE_CLAIMS_QUERY_KEY,
+    queryFn: fetchManagerTriageClaims,
+    enabled: isManager,
   });
 
   if (!user) return null;
@@ -177,11 +203,13 @@ export function DashboardPage() {
 
       {showHeaderAiDrawer && aiOpen ? (
         <section aria-label={t('ai.toggleInsights')}>
-          <InsightsPanel
-            scope={user.role === 'SUPER_ADMIN' ? 'admin' : 'lost-found'}
-            defaultPeriod={period === '7d' || period === '30d' ? period : '7d'}
-            onClose={() => setAiOpen(false)}
-          />
+          <Suspense fallback={<LoadingState />}>
+            <InsightsPanel
+              scope={user.role === 'SUPER_ADMIN' ? 'admin' : 'lost-found'}
+              defaultPeriod={period === '7d' || period === '30d' ? period : '7d'}
+              onClose={() => setAiOpen(false)}
+            />
+          </Suspense>
         </section>
       ) : null}
 

@@ -15,6 +15,7 @@ import {
   maxImagesValidator,
   type ImageAsset,
 } from '../../../shared/schemas/image.schema';
+import { normalizeText } from '../matches/matching-text';
 
 export interface ILostFoundItem {
   reportNumber: string;
@@ -23,6 +24,8 @@ export interface ILostFoundItem {
   itemTitleAr?: string;
   description: string;
   descriptionAr?: string;
+  /** Normalized search blob (Arabic spelling/diacritics folded). */
+  searchText?: string;
   privateIdentificationDetails: string;
   category: LostFoundCategory;
   color?: string;
@@ -59,6 +62,7 @@ const lostFoundItemSchema = new Schema<ILostFoundItem>(
     itemTitleAr: { type: String, trim: true, maxlength: 160 },
     description: { type: String, required: true, trim: true, maxlength: 4000 },
     descriptionAr: { type: String, trim: true, maxlength: 4000 },
+    searchText: { type: String, trim: true, default: '' },
     privateIdentificationDetails: {
       type: String,
       required: true,
@@ -117,8 +121,35 @@ const lostFoundItemSchema = new Schema<ILostFoundItem>(
   { timestamps: true, versionKey: false },
 );
 
+lostFoundItemSchema.pre('save', function syncSearchText(next) {
+  this.searchText = buildSearchText(
+    this.itemTitle,
+    this.itemTitleAr,
+    this.description,
+    this.descriptionAr,
+  );
+  next();
+});
+
+export function buildSearchText(
+  ...parts: Array<string | undefined | null>
+): string {
+  return normalizeText(parts.filter((part) => Boolean(part)).join(' '));
+}
+
 lostFoundItemSchema.index({ reportNumber: 1 }, { unique: true });
-lostFoundItemSchema.index({ reportType: 1, status: 1, category: 1 });
+lostFoundItemSchema.index({ reporterId: 1, createdAt: -1 });
+lostFoundItemSchema.index({ status: 1, occurrenceDate: -1, createdAt: -1 });
+lostFoundItemSchema.index({
+  reportType: 1,
+  status: 1,
+  category: 1,
+  occurrenceDate: -1,
+  createdAt: -1,
+});
+lostFoundItemSchema.index({ locationId: 1, status: 1, occurrenceDate: -1 });
+lostFoundItemSchema.index({ createdAt: -1 });
+lostFoundItemSchema.index({ reportType: 1, createdAt: -1 });
 lostFoundItemSchema.index({ colorGroup: 1 });
 lostFoundItemSchema.index({ itemTitle: 'text', description: 'text' });
 lostFoundItemSchema.index({ occurrenceDate: 1 });
@@ -126,7 +157,6 @@ lostFoundItemSchema.index({ occurrenceDate: 1 });
 // audit found doing collection scans — "my items" (reporterId), location
 // filtering, newest-first browse/dashboard sorts, the matching runner's
 // OPEN-opposite-type scan, and the stale-items updatedAt cutoff.
-lostFoundItemSchema.index({ reporterId: 1, createdAt: -1 });
 lostFoundItemSchema.index({ locationId: 1 });
 lostFoundItemSchema.index({ status: 1, createdAt: -1 });
 lostFoundItemSchema.index({ reportType: 1, status: 1, occurrenceDate: -1 });

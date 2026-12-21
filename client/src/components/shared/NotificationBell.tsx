@@ -114,6 +114,7 @@ export function NotificationBell({ poll = true, tone = 'light' }: NotificationBe
     queryKey: NOTIFICATIONS_QUERY_KEY,
     queryFn: () => notificationsApi.list({ limit: 10 }),
     refetchInterval: poll ? 30_000 : false,
+    refetchIntervalInBackground: false,
     staleTime: 15_000,
   });
 

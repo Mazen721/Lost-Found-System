@@ -1,13 +1,19 @@
 import multer from 'multer';
-import { IMAGE_MAX_BYTES, IMAGE_MAX_COUNT, IMAGE_MIME_TYPES } from '../../config/constants';
+import { IMAGE_MAX_COUNT, IMAGE_MIME_TYPES } from '../../config/constants';
 import { ApiError } from '../utils/ApiError';
 
 const allowedMimeTypes = new Set<string>(IMAGE_MIME_TYPES);
 
+/**
+ * Raw phone photos can be up to 25 MB (main-side image rule); the upload service re-encodes and
+ * compresses every image to WebP before storing it.
+ */
+export const UPLOAD_MAX_FILE_BYTES = 25 * 1024 * 1024;
+
 const imageUpload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: IMAGE_MAX_BYTES,
+    fileSize: UPLOAD_MAX_FILE_BYTES,
     files: IMAGE_MAX_COUNT,
   },
   fileFilter: (_req, file, callback) => {
@@ -29,6 +35,6 @@ const imageUpload = multer({
 
 /**
  * Accepts up to three images in the multipart field `images`. Files stay in
- * memory until the service streams them to Cloudinary or local development disk.
+ * memory until the service validates, re-encodes and stores them.
  */
 export const uploadRequestImages = imageUpload.array('images', IMAGE_MAX_COUNT);

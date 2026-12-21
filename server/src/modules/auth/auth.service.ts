@@ -8,6 +8,13 @@ import type { ChangePasswordInput, LoginInput } from './auth.validation';
 
 const PASSWORD_ROUNDS = 12;
 
+// Precomputed once at module load so a missing account still pays the same
+// bcrypt cost as a real password check (prevents timing-based enumeration).
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(
+  'campuscare-timing-equalization-dummy-password',
+  PASSWORD_ROUNDS,
+);
+
 export interface SafeUser {
   id: string;
   name: string;
@@ -42,15 +49,26 @@ export function toSafeUser(user: UserDocument): SafeUser {
 }
 
 function issueToken(user: UserDocument): string {
-  return jwt.sign({ sub: user._id.toString(), role: user.role }, env.JWT_SECRET, {
-    expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
-  });
+  return jwt.sign(
+    {
+      sub: user._id.toString(),
+      role: user.role,
+      tv: user.tokenVersion ?? 0,
+    },
+    env.JWT_SECRET,
+    {
+      algorithm: 'HS256',
+      expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
+    },
+  );
 }
 
 export async function login(input: LoginInput): Promise<AuthResponse> {
   const user = await User.findOne({ email: input.email }).select('+passwordHash');
 
   if (!user) {
+    // Equalize timing with a real bcrypt comparison before rejecting.
+    await bcrypt.compare(input.password, DUMMY_PASSWORD_HASH);
     throw ApiError.unauthorized('Invalid email or password', 'invalidCredentials');
   }
 
@@ -70,6 +88,10 @@ export async function login(input: LoginInput): Promise<AuthResponse> {
 }
 
 export async function demoLogin(role: Role): Promise<AuthResponse> {
+  if (env.IS_PRODUCTION || !env.DEMO_MODE) {
+    throw ApiError.notFound('Route not found', 'routeNotFound');
+  }
+
   const demoAccount = DEMO_ACCOUNTS[role];
   const user = await User.findOne({ email: demoAccount.email, isActive: true });
 
@@ -119,7 +141,12 @@ export async function changePassword(
   }
 
   user.passwordHash = await bcrypt.hash(input.newPassword, PASSWORD_ROUNDS);
+  user.tokenVersion = (user.tokenVersion ?? 0) + 1;
   await user.save();
+}
+
+export async function logout(userId: string): Promise<void> {
+  await User.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
 }
 
 export async function hashPassword(password: string): Promise<string> {

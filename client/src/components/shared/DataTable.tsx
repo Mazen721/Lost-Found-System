@@ -107,7 +107,7 @@ export function DataTable<T>({
     <div className={cn('overflow-hidden rounded-lg border bg-card shadow-panel', className)}>
       {hasFilters ? (
         <div className="flex flex-col gap-3 border-b bg-muted/30 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             {onSearchChange ? (
               <div className="relative w-full sm:max-w-xs">
                 <Search
@@ -148,7 +148,9 @@ export function DataTable<T>({
               </div>
             ))}
           </div>
-          {toolbar ? <div className="flex items-center gap-2">{toolbar}</div> : null}
+          {toolbar ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">{toolbar}</div>
+          ) : null}
         </div>
       ) : null}
 

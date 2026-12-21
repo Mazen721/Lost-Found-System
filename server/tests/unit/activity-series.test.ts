@@ -6,8 +6,10 @@ import {
 } from '../../src/modules/dashboard/dashboard.service';
 import type { ActivityRange } from '../../src/modules/dashboard/dashboard.validation';
 
-// Fixed "now": Tuesday 17 Nov 2026, 15:30 local time.
-const NOW = new Date(2026, 10, 17, 15, 30);
+// Fixed "now": Tuesday 17 Nov 2026, 15:30 Africa/Cairo time. Explicit
+// offsets keep the suite green on machines outside Cairo, since bucket
+// boundaries are Cairo days (production-hardening pass).
+const NOW = new Date('2026-11-17T15:30:00+02:00');
 
 describe('buildActivityBuckets (spec 005)', () => {
   it.each([
@@ -44,23 +46,23 @@ describe('bucketizeDates (spec 005)', () => {
   const { buckets } = buildActivityBuckets('week', NOW);
 
   it('counts a date at the exact bucket start into that bucket', () => {
-    const counts = bucketizeDates(buckets, [new Date(2026, 10, 11, 0, 0)]);
+    const counts = bucketizeDates(buckets, [new Date('2026-11-11T00:00:00+02:00')]);
     expect(counts.get('2026-11-11')).toBe(1);
   });
 
   it('ignores dates before the window and at the exclusive window end', () => {
     const counts = bucketizeDates(buckets, [
-      new Date(2026, 10, 10, 23, 59),
-      new Date(2026, 10, 18, 0, 0),
+      new Date('2026-11-10T23:59:00+02:00'),
+      new Date('2026-11-18T00:00:00+02:00'),
     ]);
     expect(counts.size).toBe(0);
   });
 
   it('accumulates multiple dates in the same bucket', () => {
     const counts = bucketizeDates(buckets, [
-      new Date(2026, 10, 17, 9, 0),
-      new Date(2026, 10, 17, 23, 59),
-      new Date(2026, 10, 12, 12, 0),
+      new Date('2026-11-17T09:00:00+02:00'),
+      new Date('2026-11-17T23:59:00+02:00'),
+      new Date('2026-11-12T12:00:00+02:00'),
     ]);
     expect(counts.get('2026-11-17')).toBe(2);
     expect(counts.get('2026-11-12')).toBe(1);

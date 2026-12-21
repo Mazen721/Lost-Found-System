@@ -1,3 +1,4 @@
+import type { Server } from 'node:http';
 import mongoose from 'mongoose';
 import { app } from './app';
 import { env } from './config/env';
@@ -10,17 +11,72 @@ import { Location } from './modules/locations/location.model';
 import { ActivityLog } from './shared/models/ActivityLog.model';
 import { Notification } from './shared/models/Notification.model';
 
+let server: Server | undefined;
+let shuttingDown = false;
+
+function gracefulShutdown(signal: string, exitCode = 0): void {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+  console.error(`[campuscare] received ${signal}, shutting down`);
+
+  const forcedExitTimer = setTimeout(() => {
+    console.error('[campuscare] forced shutdown after 10s timeout');
+    process.exit(1);
+  }, 10_000);
+  forcedExitTimer.unref?.();
+
+  const closeServer = (): Promise<void> =>
+    new Promise((resolve) => {
+      if (!server) {
+        resolve();
+        return;
+      }
+      server.close(() => resolve());
+      server.closeIdleConnections?.();
+    });
+
+  void (async () => {
+    try {
+      await closeServer();
+    } catch (error) {
+      console.error('[campuscare] error while closing HTTP server', error);
+    } finally {
+      try {
+        await mongoose.disconnect();
+      } catch (error) {
+        console.error('[campuscare] error while disconnecting MongoDB', error);
+      } finally {
+        clearTimeout(forcedExitTimer);
+        process.exit(exitCode);
+      }
+    }
+  })();
+}
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('unhandledRejection', (reason) => {
+  console.error('[campuscare] unhandled promise rejection', reason);
+  gracefulShutdown('unhandledRejection', 1);
+});
+process.on('uncaughtException', (error) => {
+  console.error('[campuscare] uncaught exception', error);
+  gracefulShutdown('uncaughtException', 1);
+});
+
 async function start(): Promise<void> {
   try {
-    // Pool explicitly tuned (production-readiness pass, 2026-11-22):
-    // previously the driver defaults applied silently. 20 is ample for a
-    // single VPS instance behind PM2 cluster (multiply per worker when
-    // sizing the Mongo side); timeouts bound failure detection.
+    // Pool explicitly tuned: 20 is ample for a single VPS instance
+    // (multiply per worker when sizing the Mongo side); timeouts bound
+    // failure detection.
     await mongoose.connect(env.MONGODB_URI, {
       maxPoolSize: 20,
       minPoolSize: 2,
       serverSelectionTimeoutMS: 5_000,
-      socketTimeoutMS: 45_000,
+      socketTimeoutMS: 30_000,
+      connectTimeoutMS: 10_000,
     });
     console.log('[campuscare] connected to MongoDB');
 
@@ -42,22 +98,17 @@ async function start(): Promise<void> {
       console.error('[campuscare] failed to ensure indexes', error);
     }
 
-    const server = app.listen(env.PORT, () => {
-      console.log(`[campuscare] API listening on http://localhost:${env.PORT}`);
+    server = app.listen(env.PORT, env.HOST, () => {
+      console.log(`[campuscare] API listening on http://${env.HOST}:${env.PORT}`);
     });
-
-    const shutdown = (signal: string) => {
-      console.log(`[campuscare] received ${signal}, shutting down`);
-      server.close(() => {
-        void mongoose.disconnect().finally(() => process.exit(0));
-      });
-    };
-
-    process.on('SIGINT', () => shutdown('SIGINT'));
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
   } catch (error) {
     console.error('[campuscare] failed to start', error);
     process.exitCode = 1;
+    try {
+      await mongoose.disconnect();
+    } catch {
+      // ignore disconnect errors during startup failure
+    }
   }
 }
 

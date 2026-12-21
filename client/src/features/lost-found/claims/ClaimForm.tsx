@@ -17,6 +17,7 @@ import {
 import { claimsApi } from '@/features/lost-found/claims/claimsApi';
 import { formatLocation, tr } from '@/i18n/localize';
 import { getErrorMessage } from '@/lib/api';
+import { invalidateLostFoundCaches } from '@/lib/queryInvalidation';
 import { enumLabel } from '@/lib/labels';
 import { formatDate } from '@/lib/utils';
 import type { LostFoundItem } from '@/types/lostFound';
@@ -68,7 +69,7 @@ export function ClaimForm({
         images,
       }),
     onSuccess: ({ claim }) => {
-      void queryClient.invalidateQueries({ queryKey: ['lost-found-claims'] });
+      void invalidateLostFoundCaches(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['lost-found-item', claim.item?.id] });
       toast.success(t('claims.claimSubmittedSuccess'));
       navigate(`/lost-found/claims/${claim.id}`);

@@ -42,7 +42,7 @@ export function BigSearchPill({ inputId, value, onValueChange, onSubmit }: BigSe
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
         placeholder={t('lostFound.heroSearchPlaceholder')}
-        className="min-w-0 flex-1 bg-transparent px-2 text-base font-semibold text-foreground outline-none placeholder:text-[#8494AC] sm:text-[17px]"
+        className="min-w-0 flex-1 bg-transparent px-2 text-base font-semibold text-foreground outline-none placeholder:text-[#5A6B82] sm:text-[17px]"
       />
       <button
         type="submit"

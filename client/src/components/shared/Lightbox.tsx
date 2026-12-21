@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImageOff, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { optimizeImageUrl } from '@/lib/utils';
 import type { ImageAsset } from '@/types/lostFound';
 
 interface LightboxProps {
@@ -22,6 +23,7 @@ export function Lightbox({
 }: LightboxProps) {
   const { t } = useTranslation();
   const [index, setIndex] = useState(initialIndex);
+  const [imageFailed, setImageFailed] = useState(false);
   const effectiveTitle = title ?? t('common.preview');
 
   useEffect(() => {
@@ -30,10 +32,15 @@ export function Lightbox({
     }
   }, [open, initialIndex, images.length]);
 
-  if (images.length === 0) return null;
-
   const safeIndex = Math.min(index, images.length - 1);
   const current = images[safeIndex];
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [current?.url]);
+
+  if (images.length === 0) return null;
+
   const hasPrevious = safeIndex > 0;
   const hasNext = safeIndex < images.length - 1;
 
@@ -67,13 +74,20 @@ export function Lightbox({
         </div>
 
         <div className="relative flex min-h-[280px] items-center justify-center bg-black">
-          {current ? (
+          {current && !imageFailed ? (
             <img
-              src={current.url}
+              src={optimizeImageUrl(current.url, 1600)}
               alt={`${effectiveTitle} ${safeIndex + 1}`}
+              decoding="async"
+              onError={() => setImageFailed(true)}
               className="max-h-[70vh] w-full object-contain"
             />
-          ) : null}
+          ) : (
+            <span className="flex flex-col items-center gap-2 p-8 text-stone-400">
+              <ImageOff className="h-8 w-8" aria-hidden="true" />
+              <span className="text-xs font-medium">{t('lostFound.noPhoto')}</span>
+            </span>
+          )}
         </div>
 
         {images.length > 1 ? (

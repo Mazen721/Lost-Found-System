@@ -19,26 +19,28 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        'flex flex-col gap-4 border-b border-border/80 pb-6 sm:flex-row sm:items-end sm:justify-between',
+        'flex min-w-0 flex-col gap-4 border-b border-border/80 pb-6 sm:flex-row sm:items-end sm:justify-between',
         className,
       )}
     >
-      <div className="min-w-0 space-y-2">
+      <div className="flex min-w-0 flex-col space-y-2">
         {eyebrow ? (
-          <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">
+          <div className="min-w-0 break-words text-[11px] font-semibold uppercase tracking-[0.2em] text-primary [overflow-wrap:anywhere]">
             {eyebrow}
           </div>
         ) : null}
-        <h1 className="font-display text-3xl leading-tight text-foreground sm:text-4xl">
+        <h1 className="min-w-0 break-words font-display text-3xl leading-tight text-foreground [overflow-wrap:anywhere] sm:text-4xl">
           {title}
         </h1>
         {description ? (
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          <p className="max-w-2xl break-words text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
             {description}
           </p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>
+      ) : null}
     </header>
   );
 }

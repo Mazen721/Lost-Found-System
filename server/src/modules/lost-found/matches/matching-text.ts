@@ -171,13 +171,27 @@ export function canonicalTokenSet(
   value: string,
   stopWords: Set<string>,
 ): Set<string> {
+  // Filter stop words while raw tokens still align 1:1 with their canonical
+  // forms. Phrase collapsing runs afterwards, so it can never shift a raw
+  // index onto the wrong canonical token.
+  const tokens = rawTokens(value)
+    .map((raw) => {
+      const stemmed = canonicalToken(raw);
+      return {
+        raw,
+        canonical: TOKEN_SYNONYMS.get(stemmed) ?? stemmed,
+      };
+    })
+    .filter(
+      (entry) => !stopWords.has(entry.raw) && !stopWords.has(entry.canonical),
+    )
+    .map((entry) => entry.canonical);
+
   const result = new Set<string>();
-  const raws = rawTokens(value);
-  const canonical = canonicalTokens(value);
-  canonical.forEach((token, index) => {
-    if (stopWords.has(token) || stopWords.has(raws[index] ?? '')) return;
+  for (const token of applyPhrases(tokens)) {
+    if (stopWords.has(token) || stopWords.has(canonicalToken(token))) continue;
     result.add(token);
-  });
+  }
   return result;
 }
 

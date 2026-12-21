@@ -26,6 +26,10 @@ export interface IClaimRequest {
   identifyingDetailsProvided: string;
   supportingEvidence: ImageAsset[];
   status: ClaimStatus;
+  /** Optional sparse unique key: `${itemId}:${claimantId}` while active. */
+  activeClaimKey?: string;
+  /** Optional sparse unique key: `${itemId}` while APPROVED. */
+  approvedItemKey?: string;
   verificationNotes?: string;
   verificationNotesAr?: string;
   rejectionReason?: string;
@@ -69,6 +73,8 @@ const claimRequestSchema = new Schema<IClaimRequest>(
       validate: { validator: maxImagesValidator, message: MAX_IMAGES_MESSAGE },
     },
     status: { type: String, required: true, enum: CLAIM_STATUSES, default: 'PENDING_REVIEW' },
+    activeClaimKey: { type: String, trim: true },
+    approvedItemKey: { type: String, trim: true },
     verificationNotes: { type: String, trim: true, maxlength: 4000 },
     verificationNotesAr: { type: String, trim: true, maxlength: 4000 },
     rejectionReason: { type: String, trim: true, maxlength: 1000 },
@@ -80,20 +86,35 @@ const claimRequestSchema = new Schema<IClaimRequest>(
   { timestamps: true, versionKey: false },
 );
 
+const ACTIVE_CLAIM_STATUSES: readonly ClaimStatus[] = [
+  'PENDING_REVIEW',
+  'UNDER_VERIFICATION',
+  'APPROVED',
+];
+
+claimRequestSchema.pre('save', function syncClaimKeys(next) {
+  if (ACTIVE_CLAIM_STATUSES.includes(this.status)) {
+    this.activeClaimKey = `${this.itemId.toString()}:${this.claimantId.toString()}`;
+  } else {
+    this.activeClaimKey = undefined;
+  }
+  this.approvedItemKey = this.status === 'APPROVED' ? this.itemId.toString() : undefined;
+  next();
+});
+
 claimRequestSchema.index({ claimNumber: 1 }, { unique: true });
 claimRequestSchema.index({ itemId: 1, status: 1 });
-claimRequestSchema.index({ claimantId: 1 });
-// Production-readiness pass (2026-11-22): newest-first claim lists filtered
-// by claimant/status, and status-only dashboard counts.
 claimRequestSchema.index({ claimantId: 1, status: 1, createdAt: -1 });
 claimRequestSchema.index({ status: 1, createdAt: -1 });
-// Race guard (found by concurrent-claim load testing, 2026-11-22): the
-// service's "already have an active claim" pre-check is check-then-act —
-// two simultaneous submissions from the same user both passed it and
-// created duplicate active claims. This partial unique index backs the
-// check in the database; it mirrors the service rule exactly (active =
-// any status except REJECTED / COMPLETED) and createClaim translates its
-// duplicate-key error into the same 409.
+claimRequestSchema.index({ claimantId: 1, createdAt: -1 });
+claimRequestSchema.index({ createdAt: -1 });
+claimRequestSchema.index({ status: 1, 'handover.handedOverAt': -1 });
+// Race guards from both sides, kept together: chore's sparse unique keys
+// (one active claim per item+claimant, one approved claim per item) and
+// main's partial unique index mirroring the active-status rule. The
+// service translates duplicate-key errors into the same 409.
+claimRequestSchema.index({ activeClaimKey: 1 }, { unique: true, sparse: true });
+claimRequestSchema.index({ approvedItemKey: 1 }, { unique: true, sparse: true });
 claimRequestSchema.index(
   { itemId: 1, claimantId: 1 },
   {

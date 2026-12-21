@@ -3,7 +3,7 @@ import { Types } from 'mongoose';
 import { DEMO_ACCOUNTS } from '../config/constants';
 import { User } from '../modules/auth/user.model';
 import { Location } from '../modules/locations/location.model';
-import { LostFoundItem } from '../modules/lost-found/items/lostFoundItem.model';
+import { buildSearchText, LostFoundItem } from '../modules/lost-found/items/lostFoundItem.model';
 import { estimateItemValue } from '../modules/lost-found/items/item-value';
 import { canonicalColorGroup } from '../modules/lost-found/matches/matching-text';
 import { ItemMatch } from '../modules/lost-found/matches/itemMatch.model';
@@ -14,6 +14,7 @@ import {
 } from '../modules/ai/aiInsightCache.model';
 import { Notification } from '../shared/models/Notification.model';
 import { ActivityLog } from '../shared/models/ActivityLog.model';
+import { Counter } from '../shared/models/Counter.model';
 
 export interface DemoDataCounts {
   lostItems: number;
@@ -394,7 +395,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
     },
     {
       key: 'lost-phone',
-      photos: ['https://comunidad.movistar.es/t5/s/movistar/images/bS0zMjgxNzQ4LTEyODQ2M2lGMkJGNDNGMUYyQTU5MDQy?image-dimensions=992x558&revision=3'],
+      photos: ['https://images.pexels.com/photos/404280/pexels-photo-404280.jpeg?auto=compress&cs=tinysrgb&w=1200'],
       itemTitleAr: 'موبايل ضاع مني',
       descriptionAr:
         'ضاع مني الموبايل عند مدخل المجمع الطبي، لونه فضي وحاطه في جراب شفاف، وشاشة القفل عليها صورة قطة.',
@@ -534,7 +535,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
     },
     {
       key: 'lost-id',
-      photos: ['https://localwiki.org/media/cache/4c/2d/4c2dc1585136f7e4da4355f7833041d0.jpg'],
+      photos: ['https://images.pexels.com/photos/4145190/pexels-photo-4145190.jpeg?auto=compress&cs=tinysrgb&w=1200'],
       itemTitleAr: 'بطاقتي الجامعية',
       descriptionAr:
         'بطاقتي الجامعية ضاعت في ممر قاعات المحاضرات بمبنى العلوم الإنسانية، محطوطة في جراب شفاف.',
@@ -616,11 +617,11 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       locationIndex: 6,
       locationDetails: 'Study room 2',
       occurrenceDaysAgo: 3,
-      status: 'OPEN',
+      status: 'CLAIM_UNDER_REVIEW',
     },
     {
       key: 'lost-textbook',
-      photos: ['https://www.lsmason.com/images/wp-59-600.jpg'],
+      photos: ['https://images.pexels.com/photos/46274/pexels-photo-46274.jpeg?auto=compress&cs=tinysrgb&w=1200'],
       itemTitleAr: 'كتاب الداتا ستراكشر',
       descriptionAr:
         'فقدت كتاب الداتا ستراكشر في قاعة القراءة بالمكتبة، مكتوب اسم عمر خالد جوه الغلاف وملون على الفصل الرابع.',
@@ -907,6 +908,12 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
     itemTitleAr: spec.itemTitleAr,
     description: spec.description,
     descriptionAr: spec.descriptionAr,
+    searchText: buildSearchText(
+      spec.itemTitle,
+      spec.itemTitleAr,
+      spec.description,
+      spec.descriptionAr,
+    ),
     privateIdentificationDetails: spec.privateIdentificationDetails,
     category: spec.category,
     color: spec.color,
@@ -1125,38 +1132,48 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
     },
   ];
 
-  const claimDocs = claimSpecs.map((spec, index) => ({
-    _id: new Types.ObjectId(),
-    claimNumber: `CLM-${2001 + index}`,
-    itemId: itemByKey.get(spec.itemKey)!._id,
-    linkedLostItemId: spec.linkedLostKey
-      ? itemByKey.get(spec.linkedLostKey)!._id
-      : undefined,
-    claimantId: userId(spec.claimantEmail),
-    claimDescription: spec.claimDescription,
-    claimDescriptionAr: spec.claimDescriptionAr,
-    identifyingDetailsProvided: spec.identifyingDetailsProvided,
-    supportingEvidence: [],
-    status: spec.status,
-    verificationNotes: spec.verificationNotes,
-    verificationNotesAr: spec.verificationNotesAr,
-    rejectionReason: spec.rejectionReason,
-    rejectionReasonAr: spec.rejectionReasonAr,
-    reviewedBy: spec.reviewed ? managerId : undefined,
-    reviewedAt: spec.reviewed ? daysAgo(spec.createdDaysAgo ? Math.max(1, spec.createdDaysAgo - 1) : 3) : undefined,
-    handover: spec.handover
-      ? {
-          receivedByName: spec.handover.receivedByName,
-          receivedByNameAr: spec.handover.receivedByNameAr,
-          handedOverBy: managerId,
-          notes: spec.handover.notes,
-          notesAr: spec.handover.notesAr,
-          handedOverAt: spec.handover.handedOverAt,
-        }
-      : undefined,
-    createdAt: daysAgo(spec.createdDaysAgo ?? 5, 10 + (index % 8)),
-    updatedAt: daysAgo(2, 12),
-  }));
+  const claimDocs = claimSpecs.map((spec, index) => {
+    const itemId = itemByKey.get(spec.itemKey)!._id;
+    const claimantId = userId(spec.claimantEmail);
+    const isActive =
+      spec.status === 'PENDING_REVIEW' ||
+      spec.status === 'UNDER_VERIFICATION' ||
+      spec.status === 'APPROVED';
+    return {
+      _id: new Types.ObjectId(),
+      claimNumber: `CLM-${2001 + index}`,
+      itemId,
+      linkedLostItemId: spec.linkedLostKey
+        ? itemByKey.get(spec.linkedLostKey)!._id
+        : undefined,
+      claimantId,
+      claimDescription: spec.claimDescription,
+      claimDescriptionAr: spec.claimDescriptionAr,
+      identifyingDetailsProvided: spec.identifyingDetailsProvided,
+      supportingEvidence: [],
+      status: spec.status,
+      activeClaimKey: isActive ? `${itemId.toString()}:${claimantId.toString()}` : undefined,
+      approvedItemKey: spec.status === 'APPROVED' ? itemId.toString() : undefined,
+      verificationNotes: spec.verificationNotes,
+      verificationNotesAr: spec.verificationNotesAr,
+      rejectionReason: spec.rejectionReason,
+      rejectionReasonAr: spec.rejectionReasonAr,
+      reviewedBy: spec.reviewed ? managerId : undefined,
+      reviewedAt: spec.reviewed ? daysAgo(spec.createdDaysAgo ? Math.max(1, spec.createdDaysAgo - 1) : 3) : undefined,
+      handover: spec.handover
+        ? {
+            receivedByName: spec.handover.receivedByName,
+            receivedByNameAr: spec.handover.receivedByNameAr,
+            handedOverBy: managerId,
+            notes: spec.handover.notes,
+            notesAr: spec.handover.notesAr,
+            handedOverAt: spec.handover.handedOverAt,
+          }
+        : undefined,
+      createdAt: daysAgo(spec.createdDaysAgo ?? 5, 10 + (index % 8)),
+      updatedAt: daysAgo(2, 12),
+    };
+  });
 
   await ClaimRequest.insertMany(claimDocs);
 
@@ -1266,6 +1283,12 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
           'Reported lost on campus; later matched with a found report and returned to its owner after verification.',
         descriptionAr:
           'تم الإبلاغ عن فقدانه داخل الحرم الجامعي، وتمت مطابقته لاحقاً مع بلاغ عثور وأُعيد إلى صاحبه بعد التحقق.',
+        searchText: buildSearchText(
+          pair.lostTitle,
+          pair.lostTitleAr,
+          'Reported lost on campus; later matched with a found report and returned to its owner after verification.',
+          'تم الإبلاغ عن فقدانه داخل الحرم الجامعي، وتمت مطابقته لاحقاً مع بلاغ عثور وأُعيد إلى صاحبه بعد التحقق.',
+        ),
         privateIdentificationDetails:
           'Verified against the owner description at the Lost & Found office.',
         category: pair.category,
@@ -1308,6 +1331,12 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
           'Found on campus and handed to the Lost & Found office; claimed and returned to its verified owner.',
         descriptionAr:
           'وُجد داخل الحرم الجامعي وسُلّم إلى مكتب المفقودات، ثم استلمه صاحبه بعد التحقق من الملكية.',
+        searchText: buildSearchText(
+          pair.foundTitle,
+          pair.foundTitleAr,
+          'Found on campus and handed to the Lost & Found office; claimed and returned to its verified owner.',
+          'وُجد داخل الحرم الجامعي وسُلّم إلى مكتب المفقودات، ثم استلمه صاحبه بعد التحقق من الملكية.',
+        ),
         privateIdentificationDetails:
           'Verified against the owner description at the Lost & Found office.',
         category: pair.category,
@@ -1356,6 +1385,8 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
         'Owner described the item contents and marks matching the private details on the found report.',
       supportingEvidence: [],
       status: 'COMPLETED' as const,
+      activeClaimKey: undefined,
+      approvedItemKey: undefined,
       verificationNotes: 'Ownership verified against the private details on both reports.',
       verificationNotesAr: 'تم التحقق من الملكية مقابل التفاصيل الخاصة في البلاغين.',
       rejectionReason: undefined,
@@ -1392,6 +1423,16 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
         single.reportType === 'LOST'
           ? 'تم الإبلاغ عن فقدانه داخل الحرم الجامعي، وأُغلق البلاغ بعد انتهاء فترة الاحتفاظ دون بلاغ عثور مطابق.'
           : 'وُجد داخل الحرم الجامعي واحتُفظ به في مكتب المفقودات، وأُغلق البلاغ بعد انتهاء فترة الاحتفاظ.',
+      searchText: buildSearchText(
+        single.itemTitle,
+        single.itemTitleAr,
+        single.reportType === 'LOST'
+          ? 'Reported lost on campus; the report was closed after the retention period without a matching found report.'
+          : 'Found on campus and kept at the Lost & Found office; the report was closed after the retention period.',
+        single.reportType === 'LOST'
+          ? 'تم الإبلاغ عن فقدانه داخل الحرم الجامعي، وأُغلق البلاغ بعد انتهاء فترة الاحتفاظ دون بلاغ عثور مطابق.'
+          : 'وُجد داخل الحرم الجامعي واحتُفظ به في مكتب المفقودات، وأُغلق البلاغ بعد انتهاء فترة الاحتفاظ.',
+      ),
       privateIdentificationDetails:
         'Verified against the owner description at the Lost & Found office.',
       category: single.category,
@@ -1654,6 +1695,36 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
   ];
 
   await ActivityLog.insertMany(activityLogDocs);
+
+  // BIZ-25: initialize counters above the highest seeded numbers so newly
+  // created live items/claims never collide with demo report numbers.
+  const maxNumberSuffix = (prefix: string, numbers: string[]): number =>
+    numbers.reduce((max, value) => {
+      const numeric = Number(value.slice(prefix.length + 1));
+      return Number.isFinite(numeric) ? Math.max(max, numeric) : max;
+    }, 1000);
+
+  const maxItemNumber = maxNumberSuffix('LF', [
+    ...itemDocs.map((item) => item.reportNumber),
+    ...historicalItemDocs.map((item) => item.reportNumber),
+  ]);
+  const maxClaimNumber = maxNumberSuffix('CLM', [
+    ...claimDocs.map((claim) => claim.claimNumber),
+    ...historicalClaimDocs.map((claim) => claim.claimNumber),
+  ]);
+
+  await Promise.all([
+    Counter.updateOne(
+      { _id: 'LF' },
+      { $max: { seq: maxItemNumber - 1000 } },
+      { upsert: true },
+    ),
+    Counter.updateOne(
+      { _id: 'CLM' },
+      { $max: { seq: maxClaimNumber - 1000 } },
+      { upsert: true },
+    ),
+  ]);
 
   // ---------------------------------------------------------------------------
   // Cached Arabic AI insights (Lost & Found only)

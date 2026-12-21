@@ -1,83 +1,129 @@
-import type { Request, Response } from 'express';
-import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
-import { env } from '../../config/env';
+import type { Request, RequestHandler } from 'express';
+import { ipKeyGenerator, rateLimit, type Options } from 'express-rate-limit';
 import { buildErrorBody } from './errorHandler';
 
-// The integration suite logs in constantly from one test IP; throttling is
-// a deployment behaviour, verified separately against a running server.
-const skipInTests = (): boolean => env.NODE_ENV === 'test';
+const ONE_MINUTE_MS = 60 * 1000;
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 
-/**
- * Rate limiting (production-readiness pass, 2026-11-22 — previously there
- * was NO limiter anywhere, so login could be brute-forced / bcrypt-CPU
- * exhausted without bound).
- *
- * Design constraint: a university campus sits behind NAT and this app sits
- * behind one reverse-proxy hop (`trust proxy` = 1 in app.ts), so a naive
- * low per-IP cap would lock out the whole university at once — the exact
- * failure fixed in the sister Volunteering project. Login is therefore
- * limited primarily per (IP + email account): an attacker hammering one
- * account is stopped at 20 attempts / 15 min, while hundreds of distinct
- * students sharing one NAT address are unaffected. A generous per-IP
- * ceiling (300 / 15 min) still bounds credential-stuffing across many
- * accounts from a single source, while staying far above any plausible
- * legitimate NAT-shared login volume at a launch rush.
- */
-function rateLimitedHandler(_req: Request, res: Response): void {
-  res
-    .status(429)
-    .json(
-      buildErrorBody(
-        'RATE_LIMITED',
-        'Too many attempts. Please wait a few minutes and try again.',
-        { messageKey: 'rateLimited' },
-      ),
-    );
+interface LimiterOptions extends Partial<Options> {
+  message: string;
+  messageKey: string;
 }
 
-const WINDOW_MS = 15 * 60 * 1000;
+function skipInTests(): boolean {
+  return process.env.NODE_ENV === 'test';
+}
 
-export const loginAccountLimiter = rateLimit({
-  windowMs: WINDOW_MS,
-  limit: 20,
-  skip: skipInTests,
-  standardHeaders: true,
-  legacyHeaders: false,
-  handler: rateLimitedHandler,
-  keyGenerator: (req) => {
-    const email =
-      typeof (req.body as { email?: unknown } | undefined)?.email === 'string'
-        ? (req.body as { email: string }).email.trim().toLowerCase()
-        : '';
-    return `${ipKeyGenerator(req.ip ?? '')}:${email}`;
-  },
+function ipKey(req: Request): string {
+  return `ip:${ipKeyGenerator(req.ip ?? '')}`;
+}
+
+function loginEmailKey(req: Request): string {
+  const rawEmail = (req.body as { email?: unknown } | undefined)?.email;
+  const normalized = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+  return normalized ? `email:${normalized}` : ipKey(req);
+}
+
+function loginAccountKey(req: Request): string {
+  // Main-side NAT lesson: key by IP + account, never by email alone, so an
+  // attacker cannot lock a victim's account from elsewhere and a whole
+  // campus behind one NAT address is not throttled as a single user.
+  return `${ipKey(req)}:${loginEmailKey(req)}`;
+}
+
+function userOrIpKey(req: Request): string {
+  const user = req.user as
+    | { _id?: { toString(): string }; id?: string }
+    | undefined;
+  const userId = user?._id?.toString() ?? user?.id;
+  return userId ? `user:${userId}` : ipKey(req);
+}
+
+function buildLimiter({
+  message,
+  messageKey,
+  ...options
+}: LimiterOptions): RequestHandler {
+  return rateLimit({
+    windowMs: ONE_MINUTE_MS,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: skipInTests,
+    handler: (_req, res, _next, rateLimitOptions) => {
+      res.status(rateLimitOptions.statusCode).json(
+        buildErrorBody('RATE_LIMITED', message, { messageKey }),
+      );
+    },
+    ...options,
+  });
+}
+
+/**
+ * Generous per-IP ceiling for the whole API. A university campus sits
+ * behind NAT, so this must absorb many students browsing at once from one
+ * address (1200/min); per-account/per-user limiters below do the real work.
+ */
+export const apiLimiter = buildLimiter({
+  windowMs: ONE_MINUTE_MS,
+  limit: 1200,
+  message: 'Too many requests. Please slow down and try again shortly.',
+  messageKey: 'rateLimited',
 });
 
-export const loginIpLimiter = rateLimit({
-  windowMs: WINDOW_MS,
+/**
+ * Limits failed sign-in attempts per (IP + account); successful logins are
+ * not counted. 20/15min stops hammering one account without locking out a
+ * NAT-shared campus or letting an attacker lock a victim's email globally.
+ */
+export const loginEmailLimiter = buildLimiter({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 20,
+  skipSuccessfulRequests: true,
+  keyGenerator: loginAccountKey,
+  message: 'Too many failed sign-in attempts for this account. Please try again later.',
+  messageKey: 'rateLimited',
+});
+
+/**
+ * Generous per-IP sign-in ceiling (1000/15min, from main) that bounds
+ * credential stuffing and bcrypt CPU while staying far above legitimate
+ * NAT-shared campus login volume. Chore's 60/15min would lock out a whole
+ * university behind one address at a launch rush.
+ */
+export const loginIpLimiter = buildLimiter({
+  windowMs: FIFTEEN_MINUTES_MS,
   limit: 1000,
-  skip: skipInTests,
-  standardHeaders: true,
-  legacyHeaders: false,
-  handler: rateLimitedHandler,
+  message: 'Too many sign-in attempts from this network. Please try again later.',
+  messageKey: 'rateLimited',
+});
+
+export const uploadLimiter = buildLimiter({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 20,
+  keyGenerator: userOrIpKey,
+  message: 'Too many image uploads. Please try again later.',
+  messageKey: 'rateLimited',
+});
+
+export const aiLimiter = buildLimiter({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 15,
+  keyGenerator: userOrIpKey,
+  message: 'Too many AI insight requests. Please try again later.',
+  messageKey: 'rateLimited',
 });
 
 /** Demo login is passwordless by design — keep its abuse ceiling low. */
-export const demoLoginLimiter = rateLimit({
-  windowMs: WINDOW_MS,
+export const demoLoginLimiter = buildLimiter({
+  windowMs: FIFTEEN_MINUTES_MS,
   limit: 30,
-  skip: skipInTests,
-  standardHeaders: true,
-  legacyHeaders: false,
-  handler: rateLimitedHandler,
+  message: 'Too many demo sign-in attempts. Please try again later.',
+  messageKey: 'rateLimited',
 });
 
-/** AI insight generation can burn a paid Gemini call per request. */
-export const aiInsightsLimiter = rateLimit({
-  windowMs: WINDOW_MS,
-  limit: 30,
-  skip: skipInTests,
-  standardHeaders: true,
-  legacyHeaders: false,
-  handler: rateLimitedHandler,
-});
+export const rateLimitKeyGenerators = {
+  loginEmailKey,
+  loginAccountKey,
+  userOrIpKey,
+};

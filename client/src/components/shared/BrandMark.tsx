@@ -20,11 +20,12 @@ export function BrandMark({
     <div className={cn('flex items-center', compactOnMobile ? 'gap-1.5 sm:gap-3' : 'gap-3', className)}>
       {portal ? (
         <img
-          src="/Mansoura%20National%20University%20Emblem.png"
+          src="/emblem.webp"
           alt=""
           aria-hidden="true"
           width={40}
           height={40}
+          decoding="async"
           className={cn(
             'shrink-0 rounded-full bg-white object-contain ring-1',
             compactOnMobile ? 'h-8 w-8 sm:h-10 sm:w-10' : 'h-10 w-10',

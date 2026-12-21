@@ -10,8 +10,12 @@ import { LoadingState } from '@/components/shared/LoadingState';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { PortalViewAllLink } from '@/features/dashboard/PortalViewAllLink';
-import { claimsApi } from '@/features/lost-found/claims/claimsApi';
-import { matchesApi } from '@/features/lost-found/matches/matchesApi';
+import {
+  MANAGER_TRIAGE_CLAIMS_QUERY_KEY,
+  MANAGER_TRIAGE_MATCHES_QUERY_KEY,
+  fetchManagerTriageClaims,
+  fetchManagerTriageMatches,
+} from '@/features/dashboard/managerTriageQueries';
 import { formatLocation, tr } from '@/i18n/localize';
 import { getErrorMessage } from '@/lib/api';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
@@ -287,26 +291,15 @@ export function ManagerTriageLedgers({ counts }: ManagerTriageLedgersProps) {
   const [activeTab, setActiveTab] = useState<ManagerTriageTab>('claims');
 
   const claimsQuery = useQuery({
-    queryKey: ['lost-found-claims', 'manager-dashboard-triage'],
-    queryFn: async () => {
-      const [verifying, pending, approved] = await Promise.all([
-        claimsApi.list({ status: 'UNDER_VERIFICATION', limit: 5 }),
-        claimsApi.list({ status: 'PENDING_REVIEW', limit: 5 }),
-        claimsApi.list({ status: 'APPROVED', limit: 5 }),
-      ]);
-      const items = [...verifying.data, ...pending.data, ...approved.data]
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, 5);
-      return {
-        items,
-        total: verifying.total + pending.total + approved.total,
-      };
-    },
+    queryKey: MANAGER_TRIAGE_CLAIMS_QUERY_KEY,
+    queryFn: fetchManagerTriageClaims,
+    enabled: activeTab === 'claims',
   });
 
   const matchesQuery = useQuery({
-    queryKey: ['lost-found-matches', 'manager-dashboard-triage'],
-    queryFn: () => matchesApi.list({ status: 'SUGGESTED', limit: 5 }),
+    queryKey: MANAGER_TRIAGE_MATCHES_QUERY_KEY,
+    queryFn: fetchManagerTriageMatches,
+    enabled: activeTab === 'matches',
   });
 
   const claimRows = buildClaimRows(claimsQuery.data?.items ?? [], t);

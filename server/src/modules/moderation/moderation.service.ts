@@ -10,7 +10,7 @@ import {
   type PublicItem,
 } from '../lost-found/items/item.projection';
 import { LostFoundItem } from '../lost-found/items/lostFoundItem.model';
-import { runMatchingFor } from '../lost-found/matches/matching.runner';
+import { enqueueMatching } from '../lost-found/matches/matching.runner';
 import {
   POSTING_SETTINGS_KEY,
   PostingSettings,
@@ -211,9 +211,7 @@ async function reviewItem(
   if (approved) {
     // Same background-matching contract as createItem: suggestions are
     // not needed to answer the reviewer, failures are only logged.
-    void runMatchingFor(item._id.toString()).catch((error: unknown) => {
-      console.error('[campuscare] background matching failed', error);
-    });
+    void enqueueMatching(item._id.toString());
   }
 
   const populated = await LostFoundItem.findById(item._id)

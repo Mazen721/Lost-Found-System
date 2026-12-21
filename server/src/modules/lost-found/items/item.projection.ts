@@ -19,6 +19,14 @@ export interface PublicItemLocation {
 }
 
 /**
+ * Public image reference: storage identifiers (`publicId`) must never be
+ * exposed to non-staff clients.
+ */
+export interface PublicItemImage {
+  url: string;
+}
+
+/**
  * The exact public surface from MASTER_SPEC section 6.1. No private
  * identification details, reporter id, or reporter contact details.
  */
@@ -39,7 +47,7 @@ export interface PublicItem {
   locationDetails: string;
   locationDetailsAr?: string;
   occurrenceDate: Date;
-  images: ImageAsset[];
+  images: PublicItemImage[];
   status: ItemStatus;
   /** Spec 012: always PUBLISHED on public surfaces; the reporter's own
    * views (My Reports) are where PENDING_APPROVAL / REJECTED surface. */
@@ -160,7 +168,6 @@ export function toPublicItem(item: ProjectableItem): PublicItem {
     occurrenceDate: item.occurrenceDate,
     images: (item.images ?? []).map((image) => ({
       url: image.url,
-      publicId: image.publicId,
     })),
     status: item.status,
     // Legacy documents predating spec 012 have no field — they are

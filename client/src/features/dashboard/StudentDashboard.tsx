@@ -29,10 +29,10 @@ function StudentTrackerRow({ item }: { item: StudentTrackerItem }) {
   const activeLabel = steps[activeStep - 1] ?? steps[0];
 
   return (
-    <li className="space-y-4 py-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <li className="min-w-0 space-y-4 py-5">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span dir="ltr" className="font-mono font-semibold tabular-nums">
               {item.code}
             </span>
@@ -42,7 +42,7 @@ function StudentTrackerRow({ item }: { item: StudentTrackerItem }) {
           <Link
             to={item.to}
             dir="auto"
-            className="mt-1 block rounded-sm text-start text-sm font-bold text-foreground transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="mt-1 block min-w-0 max-w-full break-words rounded-sm text-start text-sm font-bold text-foreground transition-colors [overflow-wrap:anywhere] hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {item.title}
           </Link>
@@ -57,9 +57,9 @@ function StudentTrackerRow({ item }: { item: StudentTrackerItem }) {
       <div
         role="group"
         aria-label={activeLabel}
-        className="rounded-xl bg-secondary/45 p-3.5"
+        className="min-w-0 rounded-xl bg-secondary/45 p-3.5"
       >
-        <div className="grid grid-cols-3 gap-2 text-[11px] font-semibold">
+        <div className="grid min-w-0 grid-cols-3 gap-2 text-[11px] font-semibold">
           {steps.map((stepLabel, index) => {
             const stepNumber = index + 1;
             const isReached = stepNumber <= activeStep;
@@ -115,7 +115,7 @@ function StudentTrackerPanel({ data }: { data: StudentDashboardData }) {
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         {lostFoundItems.length === 0 ? (
           <EmptyState
             icon={PackageSearch}
@@ -129,7 +129,7 @@ function StudentTrackerPanel({ data }: { data: StudentDashboardData }) {
             }
           />
         ) : (
-          <ul className="divide-y divide-border/75 px-6">
+          <ul className="min-w-0 divide-y divide-border/75 px-6">
             {lostFoundItems.map((item) => (
               <StudentTrackerRow key={item.id} item={item} />
             ))}
@@ -292,11 +292,11 @@ export function StudentDashboard({ data }: { data: StudentDashboardData }) {
   const { t } = useTranslation();
 
   return (
-    <div className="space-y-7">
+    <div className="min-w-0 space-y-7">
       <StudentSummaryGrid data={data} />
       <section
         aria-label={t('dashboard.studentTrackerTitle')}
-        className="grid gap-6 lg:grid-cols-12"
+        className="grid min-w-0 gap-6 lg:grid-cols-12"
       >
         <StudentTrackerPanel data={data} />
         <RecentUpdatesRail notifications={data.notifications} />
