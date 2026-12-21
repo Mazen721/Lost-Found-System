@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily CampusCare Lost & Found backup
+Documentation=file:///opt/campuscare/deploy/VPS_DEPLOYMENT.md
+
+[Timer]
+# Server local time; check with `timedatectl`. Persistent=true catches up after downtime.
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=300
+Persistent=true
+Unit=campuscare-backup.service
+
+[Install]
+WantedBy=timers.target

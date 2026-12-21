@@ -1,0 +1,45 @@
+[Unit]
+Description=CampusCare Lost & Found API (Express + Mongoose)
+Documentation=file:///opt/campuscare/deploy/VPS_DEPLOYMENT.md
+After=network-online.target mongod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=campuscare
+Group=campuscare
+WorkingDirectory=/opt/campuscare/server
+EnvironmentFile=/opt/campuscare/server/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node --max-old-space-size=768 dist/server.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+KillSignal=SIGTERM
+MemoryMax=1G
+LimitNOFILE=65535
+UMask=0027
+
+# Hardening — the process only needs to read /opt/campuscare/server and write
+# /var/lib/campuscare/uploads (local storage driver). Everything else is read-only.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/campuscare/uploads
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

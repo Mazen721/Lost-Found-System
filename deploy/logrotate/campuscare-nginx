@@ -1,0 +1,22 @@
+# /etc/logrotate.d/campuscare-nginx
+# Rotates CampusCare's dedicated Nginx logs (/var/log/campuscare/nginx-*.log),
+# which are configured at the top of deploy/nginx/campuscare.conf.
+# The distro's /etc/logrotate.d/nginx only matches /var/log/nginx/*.log, so
+# this file does not create duplicate log entries.
+/var/log/campuscare/nginx-*.log {
+    daily
+    rotate 14
+    missingok
+    notifempty
+    compress
+    delaycompress
+    dateext
+    dateformat -%Y%m%d
+    create 0640 www-data adm
+    sharedscripts
+    postrotate
+        if [ -f /run/nginx.pid ]; then
+            kill -USR1 "$(cat /run/nginx.pid)"
+        fi
+    endscript
+}
