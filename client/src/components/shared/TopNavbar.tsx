@@ -47,22 +47,25 @@ export function TopNavbar({ onMenu, flush = false }: TopNavbarProps) {
       <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center gap-3 px-4 sm:h-[76px] sm:gap-5 sm:px-6">
         <Link
           to={landingPathForRole(user.role)}
-          className="flex flex-none items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--mnu-gold))] sm:gap-3"
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--mnu-gold))] sm:gap-3"
           aria-label={t('meta.tagline')}
         >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-white sm:h-11 sm:w-11 sm:rounded-xl">
             <img
-              src="/Mansoura%20National%20University%20Emblem.png"
+              src="/emblem.webp"
               alt=""
               aria-hidden="true"
+              width={40}
+              height={40}
+              decoding="async"
               className="h-9 w-9 object-contain sm:h-10 sm:w-10"
             />
           </span>
-          <span className="min-w-0">
+          <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-extrabold leading-tight text-white sm:text-base">
               {t('meta.tagline')}
             </span>
-            <span className="block truncate text-[11px] font-semibold leading-tight text-white/55 sm:text-xs">
+            <span className="hidden sm:block truncate text-[11px] font-semibold leading-tight text-white/55 sm:text-xs">
               {t('meta.university')}
             </span>
           </span>

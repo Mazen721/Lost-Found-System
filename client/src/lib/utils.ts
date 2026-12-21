@@ -12,14 +12,60 @@ export function getInitials(name: string): string {
   return `${parts[0]!.charAt(0)}${parts[parts.length - 1]!.charAt(0)}`.toUpperCase();
 }
 
+const INTL_LOCALE = 'ar-EG-u-nu-latn';
+const dateFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const numberFormatterCache = new Map<string, Intl.NumberFormat>();
+
+function formatterCacheKey(options?: object): string {
+  return options ? JSON.stringify(options) : '';
+}
+
+function getDateFormatter(options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const effectiveOptions = options ?? { dateStyle: 'medium' };
+  const key = formatterCacheKey(effectiveOptions);
+  let formatter = dateFormatterCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(INTL_LOCALE, effectiveOptions);
+    dateFormatterCache.set(key, formatter);
+  }
+  return formatter;
+}
+
+function getNumberFormatter(options?: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = formatterCacheKey(options);
+  let formatter = numberFormatterCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(INTL_LOCALE, options);
+    numberFormatterCache.set(key, formatter);
+  }
+  return formatter;
+}
+
 export function formatDate(value: string | Date, options?: Intl.DateTimeFormatOptions): string {
   const date = typeof value === 'string' ? new Date(value) : value;
-  const locale = 'ar-EG-u-nu-latn';
-  return new Intl.DateTimeFormat(locale, options ?? { dateStyle: 'medium' }).format(date);
+  return getDateFormatter(options).format(date);
 }
 
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
-  const locale = 'ar-EG-u-nu-latn';
-  return new Intl.NumberFormat(locale, options).format(value);
+  return getNumberFormatter(options).format(value);
 }
 
+/**
+ * Applies Cloudinary delivery transforms to uploaded assets without
+ * touching local or third-party URLs. Any `/upload/` asset path gets
+ * auto format/quality and width-limited resizing so the browser fetches
+ * the smallest useful rendition.
+ */
+export function optimizeImageUrl(url: string, width: number): string {
+  if (!url) return url;
+  const marker = '/upload/';
+  const markerIndex = url.indexOf(marker);
+  if (markerIndex === -1) return url;
+
+  const afterUpload = url.slice(markerIndex + marker.length);
+  const firstSegment = afterUpload.split('/')[0] ?? '';
+  const alreadyTransformed = /(?:^|,)(?:f_auto|q_auto|w_\d+|c_limit)(?:,|$)/.test(firstSegment);
+  if (alreadyTransformed) return url;
+
+  return `${url.slice(0, markerIndex + marker.length)}f_auto,q_auto,w_${width},c_limit/${afterUpload}`;
+}

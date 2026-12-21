@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router-dom';
+import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { HomeHero } from '@/components/shared/HomeHero';
 import { MobileBottomNav } from '@/components/shared/MobileBottomNav';
 import { MobileNotificationsSheet } from '@/components/shared/MobileNotificationsSheet';
@@ -10,6 +12,27 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { cn } from '@/lib/utils';
 
 const FORM_CONTROL_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
+
+function resolveRouteTitleKey(pathname: string): string | null {
+  if (pathname === '/home') return 'nav.home';
+  if (pathname === '/dashboard') return 'nav.dashboard';
+  if (pathname === '/statistics') return 'nav.statistics';
+  if (pathname === '/profile') return 'nav.profile';
+  if (pathname === '/users') return 'nav.users';
+  if (pathname === '/locations') return 'nav.locations';
+  if (pathname === '/activity-logs') return 'nav.activityLogs';
+  if (pathname === '/lost-found') return 'lostFound.title';
+  if (pathname === '/lost-found/report') return 'nav.reportItem';
+  if (pathname === '/lost-found/my-reports') return 'nav.myReports';
+  if (pathname === '/lost-found/items') return 'nav.allReports';
+  if (pathname.startsWith('/lost-found/items/')) return 'nav.topBrowse';
+  if (pathname === '/lost-found/archived') return 'nav.archivedItems';
+  if (pathname.startsWith('/lost-found/claims')) return 'nav.claims';
+  if (pathname === '/lost-found/matches') return 'nav.matches';
+  if (pathname === '/lost-found/handovers') return 'nav.handovers';
+  if (pathname === '/forbidden') return 'errors.forbiddenTitle';
+  return null;
+}
 
 /**
  * Tracks whether the on-screen keyboard is likely open (spec 003): focus
@@ -73,6 +96,7 @@ function useMobileKeyboardOpen(): boolean {
  * bar and notifications sheet are unchanged.
  */
 export function AppShell() {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -81,6 +105,16 @@ export function AppShell() {
 
   const isMnuPortal = isMnuPortalRole(user?.role);
   const isHome = location.pathname === '/home';
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const titleKey = resolveRouteTitleKey(location.pathname);
+    const pageTitle = titleKey ? t(titleKey) : null;
+    document.title = pageTitle ? `${pageTitle} — CampusCare` : t('meta.title');
+  }, [location.pathname, t]);
 
   useEffect(() => {
     document.body.classList.toggle('mnu-portal-surface', isMnuPortal);
@@ -124,7 +158,9 @@ export function AppShell() {
             : 'mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 sm:px-6 lg:py-8'
         }
       >
-        <Outlet />
+        <ErrorBoundary key={location.pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
 
       {/* Clearance for the fixed mobile bottom bar (spec 003); collapses

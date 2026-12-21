@@ -35,11 +35,11 @@ export function MobileBottomNav({ hidden, onNotifications, onMore }: MobileBotto
   const hasNotificationsTab = tabs.some((tab) => tab.action === 'notifications');
 
   // Same key + queryFn as the top-bar bell: one shared cache, one count.
+  // Polling lives only in NotificationBell so we never duplicate timers.
   const unreadQuery = useQuery({
     queryKey: ['notifications', 'bell'],
     queryFn: () => notificationsApi.list({ limit: 10 }),
     enabled: hasNotificationsTab,
-    refetchInterval: 30_000,
     staleTime: 15_000,
   });
 

@@ -88,10 +88,44 @@ interface RequestOptions {
   body?: unknown;
   dispatchUnauthorized?: boolean;
   headers?: HeadersInit;
+  signal?: AbortSignal;
+}
+
+const REQUEST_TIMEOUT_MS = 20_000;
+
+function createTimeoutController(signal?: AbortSignal): {
+  controller: AbortController;
+  cleanup: () => void;
+  wasTimedOut: () => boolean;
+} {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutId = globalThis.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+
+  const onExternalAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  return {
+    controller,
+    cleanup: () => {
+      globalThis.clearTimeout(timeoutId);
+      signal?.removeEventListener('abort', onExternalAbort);
+    },
+    wasTimedOut: () => timedOut,
+  };
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, dispatchUnauthorized = true, headers } = options;
+  const { method = 'GET', body, dispatchUnauthorized = true, headers, signal } = options;
   const requestHeaders = new Headers(headers);
   requestHeaders.set('Accept-Language', getLang());
   const token = getStoredToken();
@@ -108,22 +142,33 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     payloadBody = JSON.stringify(body);
   }
 
+  const timeout = createTimeoutController(signal);
   let response: Response;
+  let text: string;
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
       headers: requestHeaders,
       body: payloadBody,
+      signal: timeout.controller.signal,
     });
-  } catch {
+    text = await response.text();
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error;
+    }
+    if (timeout.wasTimedOut()) {
+      throw new ApiError(i18n.t('errors.timeout'), 0, 'REQUEST_TIMEOUT');
+    }
     throw new ApiError(
       i18n.t('errors.network'),
       0,
       'NETWORK_ERROR',
     );
+  } finally {
+    timeout.cleanup();
   }
 
-  const text = await response.text();
   let payload: unknown = null;
   if (text) {
     try {
@@ -169,11 +214,20 @@ export async function apiDownload(
     requestHeaders.set('Authorization', `Bearer ${token}`);
   }
 
+  const timeout = createTimeoutController();
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { headers: requestHeaders });
+    response = await fetch(`${API_URL}${path}`, {
+      headers: requestHeaders,
+      signal: timeout.controller.signal,
+    });
   } catch {
+    if (timeout.wasTimedOut()) {
+      throw new ApiError(i18n.t('errors.timeout'), 0, 'REQUEST_TIMEOUT');
+    }
     throw new ApiError(i18n.t('errors.network'), 0, 'NETWORK_ERROR');
+  } finally {
+    timeout.cleanup();
   }
 
   if (!response.ok) {
@@ -251,6 +305,12 @@ export const authApi = {
   },
   me(): Promise<{ user: AuthResponse['user'] }> {
     return request<{ user: AuthResponse['user'] }>('/auth/me');
+  },
+  logout(): Promise<void> {
+    return request<void>('/auth/logout', {
+      method: 'POST',
+      dispatchUnauthorized: false,
+    });
   },
   changePassword(input: ChangePasswordInput): Promise<{ message: string; messageKey?: string }> {
     return request<{ message: string; messageKey?: string }>('/auth/change-password', {

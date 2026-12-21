@@ -12,7 +12,6 @@ import {
   LayoutDashboard,
   MapPin,
   PackagePlus,
-  PackageSearch,
   ScrollText,
   Search,
   ShieldCheck,
@@ -117,7 +116,6 @@ const ADMIN_NAVIGATION: NavigationGroup[] = [
       { labelKey: 'nav.browseLostFound', to: '/lost-found', icon: Search, end: true },
       { labelKey: 'nav.allReports', to: '/lost-found/items', icon: Files, end: true },
       { labelKey: 'nav.archivedItems', to: '/lost-found/archived', icon: Archive },
-      { labelKey: 'nav.lostFoundView', to: '/lost-found/items', icon: PackageSearch },
     ],
   },
 ];
