@@ -109,7 +109,8 @@ npm run dev
 | `CLOUDINARY_API_SECRET` | No | empty | |
 | `GEMINI_API_KEY` | No | empty | Leave empty to exercise the AI fallback. |
 | `GEMINI_MODEL` | No | `gemini-2.5-flash` | Model name used for AI requests. |
-| `DEMO_MODE` | No | `false` | When `true`, enables `POST /api/v1/auth/demo-login`. Use `true` only for demo environments. |
+| `DEMO_MODE` | No | `false` | When `true`, enables `POST /api/v1/auth/demo-login`. Use `true` only for demo environments. In production the API refuses to boot with it unless `ALLOW_DEMO_MODE_IN_PRODUCTION=true` (Vercel showcase only, never the university VPS). |
+| `ALLOW_DEMO_MODE_IN_PRODUCTION` | No | `false` | Explicit opt-in allowing demo login under `NODE_ENV=production` for the Vercel showcase/trial. Never set on the university VPS. |
 
 ### Client (`client/.env`)
 

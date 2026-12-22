@@ -98,6 +98,42 @@ describe('environment validation', () => {
     }
   });
 
+  it('allows production demo mode only with the explicit showcase opt-in', () => {
+    // Default: refused (university VPS production stays protected).
+    const refused = envSchema.safeParse({ ...VALID_BASE, DEMO_MODE: 'true' });
+    expect(refused.success).toBe(false);
+    if (!refused.success) {
+      expect(refused.error.issues.some((issue) => issue.path.includes('DEMO_MODE'))).toBe(true);
+    }
+
+    const refusedExplicitFalse = envSchema.safeParse({
+      ...VALID_BASE,
+      DEMO_MODE: 'true',
+      ALLOW_DEMO_MODE_IN_PRODUCTION: 'false',
+    });
+    expect(refusedExplicitFalse.success).toBe(false);
+
+    // Deliberate showcase opt-in (Vercel trial): accepted.
+    const showcase = envSchema.safeParse({
+      ...VALID_BASE,
+      DEMO_MODE: 'true',
+      ALLOW_DEMO_MODE_IN_PRODUCTION: 'true',
+    });
+    expect(showcase.success).toBe(true);
+    if (showcase.success) {
+      expect(showcase.data.DEMO_MODE).toBe(true);
+      expect(showcase.data.ALLOW_DEMO_MODE_IN_PRODUCTION).toBe(true);
+    }
+
+    // Production without demo: normal, flag defaults off.
+    const normal = envSchema.safeParse(VALID_BASE);
+    expect(normal.success).toBe(true);
+    if (normal.success) {
+      expect(normal.data.DEMO_MODE).toBe(false);
+      expect(normal.data.ALLOW_DEMO_MODE_IN_PRODUCTION).toBe(false);
+    }
+  });
+
   it('requires Cloudinary or explicit local storage with UPLOAD_DIR and PUBLIC_API_URL in production', () => {
     const missingStorage = envSchema.safeParse({
       ...VALID_BASE,

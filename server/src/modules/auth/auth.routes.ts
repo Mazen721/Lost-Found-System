@@ -24,8 +24,9 @@ export const authRouter = Router();
 
 authRouter.post('/login', loginIpLimiter, loginEmailLimiter, validate(loginSchema), login);
 
-// Registered only when demo mode is enabled outside production.
-if (!env.IS_PRODUCTION && env.DEMO_MODE) {
+// Registered only when demo login is effectively enabled (outside
+// production, or production showcase with ALLOW_DEMO_MODE_IN_PRODUCTION).
+if (env.DEMO_LOGIN_ENABLED) {
   authRouter.post(
     '/demo-login',
     demoLoginLimiter,

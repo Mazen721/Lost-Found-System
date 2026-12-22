@@ -264,8 +264,12 @@ CLOUDINARY_API_SECRET=
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-2.5-flash
 
-# Never enable demo login in production
+# Never enable demo login in production. The API refuses to boot with
+# DEMO_MODE=true in production unless ALLOW_DEMO_MODE_IN_PRODUCTION=true —
+# that opt-in exists ONLY for the Vercel showcase/trial and must never be
+# set on this VPS.
 DEMO_MODE=false
+ALLOW_DEMO_MODE_IN_PRODUCTION=false
 EOF
 
 JWT_SECRET="$(openssl rand -hex 48)"
@@ -298,7 +302,7 @@ sudo install -d -o campuscare -g www-data -m 2750 /var/lib/campuscare/uploads/it
 
 In Step 5.2, also uncomment the optional `/uploads/items/` and `/uploads/` blocks in `/etc/nginx/sites-available/campuscare.conf`. Never enable a Nginx location for private claim evidence (`uploads/claims-private/`).
 
-> `.env` is mode `640 root:campuscare`, readable by the API service and backup unit. `NODE_ENV=production` is also set in the systemd unit; keep it `production` in `.env` too because systemd `EnvironmentFile` values override `Environment=`. Keep `DEMO_MODE=false`, and use a non-localhost `CLIENT_URL` (the API refuses localhost origins and placeholder JWT secrets in production).
+> `.env` is mode `640 root:campuscare`, readable by the API service and backup unit. `NODE_ENV=production` is also set in the systemd unit; keep it `production` in `.env` too because systemd `EnvironmentFile` values override `Environment=`. Keep `DEMO_MODE=false` and `ALLOW_DEMO_MODE_IN_PRODUCTION` unset/false (that opt-in is only for the Vercel showcase, never this VPS), and use a non-localhost `CLIENT_URL` (the API refuses localhost origins and placeholder JWT secrets in production).
 
 ---
 
@@ -584,3 +588,29 @@ If `deploy/nginx/campuscare.conf` or systemd units changed, re-copy them, re-app
 | Local item photo URLs 404 under Nginx | Check `PUBLIC_API_URL` and that the optional `/uploads/items/` block is uncommented (`nginx -t && systemctl reload nginx`); the public URL path must match the directory exposed by Nginx |
 | Certbot renewal fails | `sudo nginx -t`, confirm port 80 passes `/.well-known/acme-challenge/` to `/var/www/certbot`, run `sudo certbot renew --dry-run` |
 | Backup fails | `sudo journalctl -u campuscare-backup -n 100 --no-pager`; verify `mongodump --version`, `MONGODB_URI`, and `ls -ld /var/backups/campuscare` |
+
+
+---
+
+## Appendix: Vercel showcase/trial (NOT production)
+
+The Vercel deployment is a trial/showcase only; real production is this
+VPS. The merge branch ships a serverless adapter (`server/api/index.js` +
+`server/vercel.json`) so a git deploy of the backend project (root
+directory `server`) works; the VPS systemd service never uses it.
+
+Backend env on Vercel for the showcase:
+
+```text
+NODE_ENV=production
+DEMO_MODE=true
+ALLOW_DEMO_MODE_IN_PRODUCTION=true
+CLIENT_URL=https://<frontend>.vercel.app
+```
+
+plus the usual `MONGODB_URI`, `JWT_SECRET` and Cloudinary values. The
+frontend project needs `VITE_DEMO_MODE=true` so the one-click role
+buttons render. Anyone with the showcase link can then enter as Super
+Admin — acceptable for a trial, never for the VPS: there `DEMO_MODE=false`,
+`ALLOW_DEMO_MODE_IN_PRODUCTION` stays unset/false, and the client is built
+with `VITE_DEMO_MODE=false`.

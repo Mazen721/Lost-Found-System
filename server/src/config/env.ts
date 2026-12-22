@@ -74,6 +74,10 @@ const envSchema = z
     GEMINI_API_KEY: optionalString,
     GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
     DEMO_MODE: booleanString,
+    // Explicit opt-in for a NON-production showcase that still runs with
+    // NODE_ENV=production (e.g. the Vercel trial). Default false: real
+    // production (university VPS) refuses DEMO_MODE unless this is set.
+    ALLOW_DEMO_MODE_IN_PRODUCTION: booleanString,
   })
   .superRefine((data, ctx) => {
     if (PLACEHOLDER_JWT_SECRET_PATTERNS.some((pattern) => pattern.test(data.JWT_SECRET))) {
@@ -88,11 +92,12 @@ const envSchema = z
       return;
     }
 
-    if (data.DEMO_MODE) {
+    if (data.DEMO_MODE && !data.ALLOW_DEMO_MODE_IN_PRODUCTION) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['DEMO_MODE'],
-        message: 'DEMO_MODE must be false in production',
+        message:
+          'DEMO_MODE must be false in production (set ALLOW_DEMO_MODE_IN_PRODUCTION=true only for a deliberate non-production showcase such as the Vercel trial; never on the university VPS)',
       });
     }
 
@@ -168,6 +173,11 @@ if (!parsed.success) {
 export const env = {
   ...parsed.data,
   IS_PRODUCTION: parsed.data.NODE_ENV === 'production',
+  // Effective demo-login switch: on outside production when DEMO_MODE is
+  // set; in production only with the explicit showcase opt-in above.
+  DEMO_LOGIN_ENABLED:
+    parsed.data.DEMO_MODE &&
+    (parsed.data.NODE_ENV !== 'production' || parsed.data.ALLOW_DEMO_MODE_IN_PRODUCTION),
   CLOUDINARY_CONFIGURED: Boolean(
     parsed.data.CLOUDINARY_CLOUD_NAME &&
       parsed.data.CLOUDINARY_API_KEY &&

@@ -88,7 +88,7 @@ export async function login(input: LoginInput): Promise<AuthResponse> {
 }
 
 export async function demoLogin(role: Role): Promise<AuthResponse> {
-  if (env.IS_PRODUCTION || !env.DEMO_MODE) {
+  if (!env.DEMO_LOGIN_ENABLED) {
     throw ApiError.notFound('Route not found', 'routeNotFound');
   }
 
