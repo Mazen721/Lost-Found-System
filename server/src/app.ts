@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import compression from 'compression';
 import cors, { type CorsOptions } from 'cors';
 import express from 'express';
@@ -144,38 +144,6 @@ if (
     express.static(LOCAL_UPLOADS_DIR, { fallthrough: true, maxAge: '7d' }),
   );
 }
-
-// TEMPORARY showcase reseed endpoint (removed immediately after use).
-app.post('/api/v1/__seed', (req, res) => {
-  const secret = process.env.SEED_SECRET ?? '';
-  const provided = req.header('x-seed-secret') ?? '';
-  const enabled =
-    secret.length >= 32 &&
-    env.DEMO_MODE &&
-    env.ALLOW_DEMO_MODE_IN_PRODUCTION;
-  if (!enabled) {
-    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } });
-    return;
-  }
-  const a = Buffer.from(provided);
-  const b = Buffer.from(secret);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } });
-    return;
-  }
-  void (async () => {
-    try {
-      const { seedDatabase } = await import('./seed/seed');
-      const report = await seedDatabase({ silent: true, fullDemoData: true, showcaseReseed: true });
-      res.status(200).json({ ok: true, report });
-    } catch (error) {
-      res.status(500).json({
-        ok: false,
-        message: error instanceof Error ? error.message : 'Seed failed',
-      });
-    }
-  })();
-});
 
 app.use('/api/v1', apiLimiter, apiRouter);
 

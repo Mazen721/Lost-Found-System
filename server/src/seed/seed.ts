@@ -42,8 +42,6 @@ interface SeedOptions {
    * minimal foundation.
    */
   fullDemoData?: boolean;
-  /** Temporary Vercel showcase reseed only (endpoint removed after use). */
-  showcaseReseed?: boolean;
 }
 
 interface IndexableModel {
@@ -256,16 +254,11 @@ function buildLocations(): Array<{
  */
 export async function seedDatabase(options: SeedOptions = {}): Promise<SeedReport> {
   const nodeEnv = process.env.NODE_ENV;
-  const showcaseReseed =
-    options.showcaseReseed === true &&
-    process.env.DEMO_MODE === 'true' &&
-    process.env.ALLOW_DEMO_MODE_IN_PRODUCTION === 'true';
-  if (nodeEnv === 'production' && !showcaseReseed) {
+  if (nodeEnv === 'production') {
     throw new Error('The seed script refuses to run when NODE_ENV=production');
   }
 
-  const wipeAllowed =
-    nodeEnv === 'test' || process.env.ALLOW_DB_WIPE === 'true' || showcaseReseed;
+  const wipeAllowed = nodeEnv === 'test' || process.env.ALLOW_DB_WIPE === 'true';
   if (!wipeAllowed) {
     throw new Error(
       'Refusing to wipe the database without explicit confirmation. Set ALLOW_DB_WIPE=true to confirm this destructive seed.',
