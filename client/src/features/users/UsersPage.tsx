@@ -149,7 +149,7 @@ export function UsersPage() {
               variant="ghost"
               size="icon"
               className="h-8 w-8"
-              aria-label={`${t('common.edit')} ${user.name}`}
+              aria-label={`${t('common.edit')} ${tr(user, 'name') || user.name}`}
               onClick={() => {
                 setEditing(user);
                 setFormOpen(true);
@@ -170,7 +170,7 @@ export function UsersPage() {
                     ? 'h-8 w-8 text-muted-foreground hover:text-destructive'
                     : 'h-8 w-8 text-muted-foreground hover:text-primary'
                 }
-                aria-label={`${user.isActive ? t('users.deactivateUser') : t('users.activateUser')} ${user.name}`}
+                aria-label={`${user.isActive ? t('users.deactivateUser') : t('users.activateUser')} ${tr(user, 'name') || user.name}`}
                 onClick={() => setStatusTarget(user)}
               >
                 {user.isActive ? (

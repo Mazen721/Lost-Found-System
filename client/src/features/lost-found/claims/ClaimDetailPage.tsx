@@ -178,7 +178,7 @@ export function ClaimDetailPage() {
             <CardContent className="pt-5">
               <ItemGallery
                 images={claim.supportingEvidence}
-                itemTitle={`${claim.claimNumber} evidence`}
+                itemTitle={t('claims.supportingPhotos')}
               />
             </CardContent>
           </Card>
@@ -298,7 +298,7 @@ export function ClaimDetailPage() {
               <CardContent className="space-y-3 pt-5 text-sm">
                 {claim.reviewedBy ? (
                   <p className="text-xs text-muted-foreground">
-                    {t('claims.reviewedBy')} <span className="font-medium text-foreground"><bdi>{claim.reviewedBy.name}</bdi></span>
+                    {t('claims.reviewedBy')} <span className="font-medium text-foreground"><bdi>{tr(claim.reviewedBy, 'name')}</bdi></span>
                     {claim.reviewedAt
                       ? ` · ${formatDate(claim.reviewedAt, {
                           dateStyle: 'medium',

@@ -16,7 +16,7 @@ export default function App() {
             <ErrorBoundary>
               <AppRouter />
             </ErrorBoundary>
-            <Toaster position="top-left" dir="rtl" richColors closeButton />
+            <Toaster position="top-left" dir="rtl" richColors closeButton containerAriaLabel="الإشعارات" />
           </AuthProvider>
         </BrowserRouter>
       </QueryClientProvider>

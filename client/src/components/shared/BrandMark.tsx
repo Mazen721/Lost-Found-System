@@ -54,7 +54,7 @@ export function BrandMark({
             inverted ? 'text-sidebar-foreground' : 'text-foreground',
           )}
         >
-          CampusCare Lost &amp; Found
+          {t('meta.tagline')}
         </p>
         <p
           className={cn(
@@ -66,7 +66,7 @@ export function BrandMark({
             inverted ? 'text-sidebar-muted' : 'text-muted-foreground',
           )}
         >
-          {t('meta.tagline')}
+          {t('meta.university')}
         </p>
       </div>
     </div>

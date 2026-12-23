@@ -19,8 +19,10 @@ export function createChangePasswordSchema(t: TFunction) {
       currentPassword: z.string().min(1, t('validation.enterCurrentPassword')),
       newPassword: z
         .string()
-        .min(8, t('validation.passwordMin', { min: 8 }))
-        .max(72, t('validation.passwordMax', { max: 72 })),
+        .min(10, t('validation.passwordMin', { min: 10 }))
+        .max(72, t('validation.passwordMax', { max: 72 }))
+        .regex(/[A-Za-z]/, t('validation.passwordLetter'))
+        .regex(/[0-9]/, t('validation.passwordDigit')),
       confirmPassword: z.string().min(1, t('validation.confirmNewPassword')),
     })
     .refine((values) => values.newPassword === values.confirmPassword, {
@@ -122,7 +124,7 @@ export function ChangePasswordForm() {
               </p>
             ) : (
               <p id="new-password-hint" className="text-xs text-muted-foreground">
-                {t('validation.passwordMin', { min: 8 })}
+                {t('validation.passwordMin', { min: 10 })}
               </p>
             )}
           </div>

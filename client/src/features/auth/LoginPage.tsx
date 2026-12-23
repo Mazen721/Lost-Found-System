@@ -94,7 +94,7 @@ function PortalBackdrop() {
         width={1534}
         height={1025}
         decoding="async"
-        fetchPriority="high"
+        {...({ fetchpriority: 'high' } as Record<string, string>)}
         className="pointer-events-none fixed inset-0 h-full w-full select-none object-cover object-center"
       />
       <div
@@ -181,7 +181,7 @@ export function LoginPage() {
             id="login-heading"
             className="mt-3.5 text-[1.65rem] font-bold leading-tight tracking-[-0.02em] text-primary sm:text-[1.75rem]"
           >
-            CampusCare
+            {t('meta.tagline')}
           </h1>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             {t('auth.loginSubtitle')}

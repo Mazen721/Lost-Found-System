@@ -58,7 +58,10 @@ export function getErrorMessage(err: unknown, defaultMessage?: string): string {
     }
   }
   if (err instanceof Error) {
-    return err.message;
+    // Arabic-only UI: never surface a raw English internal error message.
+    return /[\u0600-\u06FF]/.test(err.message)
+      ? err.message
+      : (defaultMessage ?? i18n.t('errors.generic'));
   }
   return defaultMessage ?? i18n.t('errors.generic');
 }

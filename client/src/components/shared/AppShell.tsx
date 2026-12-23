@@ -113,7 +113,7 @@ export function AppShell() {
   useEffect(() => {
     const titleKey = resolveRouteTitleKey(location.pathname);
     const pageTitle = titleKey ? t(titleKey) : null;
-    document.title = pageTitle ? `${pageTitle} — CampusCare` : t('meta.title');
+    document.title = pageTitle ? `${pageTitle} — ${t('meta.tagline')}` : t('meta.title');
   }, [location.pathname, t]);
 
   useEffect(() => {
@@ -138,7 +138,7 @@ export function AppShell() {
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
       >
-        CampusCare Lost &amp; Found
+        {t('common.skipToContent')}
       </a>
 
       {isHome ? (

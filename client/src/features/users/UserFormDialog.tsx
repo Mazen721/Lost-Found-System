@@ -34,6 +34,11 @@ export function createUserFormSchema(t: TFunction, isEditing: boolean) {
         .trim()
         .min(2, t('validation.fieldRequired', { field: t('users.name') }))
         .max(120, t('validation.maxChars', { field: t('users.name'), max: 120 })),
+      nameAr: z
+        .string()
+        .trim()
+        .max(120, t('validation.maxChars', { field: t('users.nameAr'), max: 120 }))
+        .optional(),
       email: z
         .string()
         .trim()
@@ -66,11 +71,23 @@ export function createUserFormSchema(t: TFunction, isEditing: boolean) {
           path: ['password'],
           message: t('validation.passwordUserRequired'),
         });
-      } else if (values.password.length < 8 || values.password.length > 72) {
+      } else if (values.password.length < 10 || values.password.length > 72) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['password'],
-          message: t('validation.passwordMin', { min: 8 }),
+          message: t('validation.passwordMin', { min: 10 }),
+        });
+      } else if (!/[A-Za-z]/.test(values.password)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['password'],
+          message: t('validation.passwordLetter'),
+        });
+      } else if (!/[0-9]/.test(values.password)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['password'],
+          message: t('validation.passwordDigit'),
         });
       }
     });
@@ -81,6 +98,7 @@ export type UserFormValues = z.infer<UserFormSchema>;
 
 const EMPTY_VALUES: UserFormValues = {
   name: '',
+  nameAr: '',
   email: '',
   password: '',
   role: 'STUDENT',
@@ -122,6 +140,7 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
       user
         ? {
             name: user.name,
+            nameAr: user.nameAr ?? '',
             email: user.email,
             password: '',
             role: user.role,
@@ -136,6 +155,7 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
   const saveUser = useMutation({
     mutationFn: (values: UserFormValues) => {
       const name = values.name;
+      const nameAr = values.nameAr?.trim() ?? '';
       const email = values.email;
       const role = isEditingSelf && user ? user.role : values.role;
       const department = values.department?.trim() ?? '';
@@ -147,6 +167,7 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
         // explicitly present in the update payload (server removes them).
         return usersApi.update(user.id, {
           name,
+          nameAr,
           email,
           role,
           department,
@@ -157,6 +178,7 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
 
       return usersApi.create({
         name,
+        nameAr: nameAr || undefined,
         email,
         role,
         department: department || undefined,
@@ -212,6 +234,17 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
               />
             </FormField>
 
+            <FormField id="user-name-ar" label={t('users.nameAr')} error={errors.nameAr?.message}>
+              <Input
+                id="user-name-ar"
+                placeholder={t('users.nameArPlaceholder')}
+                autoComplete="name"
+                dir="rtl"
+                aria-invalid={Boolean(errors.nameAr)}
+                {...register('nameAr')}
+              />
+            </FormField>
+
             <FormField id="user-email" label={t('auth.email')} error={errors.email?.message} required>
               <Input
                 id="user-email"
@@ -230,7 +263,7 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
                 id="user-password"
                 label={t('auth.password')}
                 error={errors.password?.message}
-                hint={t('validation.passwordMin', { min: 8 })}
+                hint={t('validation.passwordMin', { min: 10 })}
                 required
               >
                 <PasswordInput

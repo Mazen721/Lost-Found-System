@@ -311,7 +311,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'I lost my black backpack after the afternoon lecture near the engineering lab. It has books and a blue keychain in the front pocket.',
       privateIdentificationDetails:
-        'Initials Y.E. written under the flap and a blue keychain in the front pocket.',
+        'حروف Y.E. مكتوبة تحت الغطا وميدالية مفاتيح زرقا في الجيب الأمامي.',
       category: 'Bags',
       color: 'Black',
       brand: 'North Face',
@@ -336,7 +336,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Found a black backpack by the engineering lab door. There is a blue keychain and mechatronics notes in the front pocket. Handed it to the reception desk.',
       privateIdentificationDetails:
-        'Initials Y.E. written under the flap and a blue keychain in the front pocket.',
+        'حروف Y.E. مكتوبة تحت الغطا وميدالية مفاتيح زرقا في الجيب الأمامي.',
       category: 'Bags',
       color: 'Black',
       brand: 'North Face',
@@ -360,7 +360,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       itemTitle: 'My water bottle',
       description:
         'My blue water bottle went missing between the cafeteria and the library. The lid has a visible dent and an engineering faculty sticker on it.',
-      privateIdentificationDetails: 'Dented lid and a faded engineering faculty sticker.',
+      privateIdentificationDetails: 'غطا مخبوط وملصق باهت لكلية الهندسة.',
       category: 'Other',
       color: 'Blue',
       brand: 'Thermos',
@@ -383,7 +383,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       itemTitle: 'Blue steel bottle found in library',
       description:
         'Found a blue stainless water bottle on a study table in the library. Its lid is dented and it has an engineering faculty sticker.',
-      privateIdentificationDetails: 'Dented lid and a faded engineering faculty sticker.',
+      privateIdentificationDetails: 'غطا مخبوط وملصق باهت لكلية الهندسة.',
       category: 'Other',
       color: 'Blue',
       reporterEmail: DEMO_ACCOUNTS.LOST_FOUND_MANAGER.email,
@@ -407,7 +407,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Lost my phone at the medical complex entrance. It is silver in a clear case and the lock screen has a cat photo.',
       privateIdentificationDetails:
-        'IMEI ending 4812, clear case with a cat wallpaper and a small crack on the corner.',
+        'رقم IMEI بينتهي بـ4812، جراب شفاف وخلفية قطة وشرخ صغير في الركن.',
       category: 'Phones',
       color: 'Silver',
       brand: 'Apple',
@@ -432,7 +432,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Found a silver iPhone 13 in a clear case at the medical complex entrance. The phone is off; handed it to the security desk.',
       privateIdentificationDetails:
-        'IMEI ending 4812, clear case with a cat wallpaper and a small crack on the corner.',
+        'رقم IMEI بينتهي بـ4812، جراب شفاف وخلفية قطة وشرخ صغير في الركن.',
       category: 'Phones',
       color: 'Silver',
       brand: 'Apple',
@@ -456,7 +456,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'I lost a key ring with three keys and a red plastic tag near the humanities building gate.',
       privateIdentificationDetails:
-        'Red tag marked M.A. and a small brass key for a bicycle lock.',
+        'بطاقة حمرا عليها M.A. ومفتاح نحاس صغير لقفل عجلة.',
       category: 'Keys',
       color: 'Silver',
       reporterEmail: EXTRA_STUDENT_EMAILS[0]!,
@@ -479,7 +479,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Found a ring of three keys with a red tag at the humanities building gate. Handed it to the security office.',
       privateIdentificationDetails:
-        'Red tag marked M.A. and a small brass key for a bicycle lock.',
+        'بطاقة حمرا عليها M.A. ومفتاح نحاس صغير لقفل عجلة.',
       category: 'Keys',
       color: 'Silver',
       reporterEmail: DEMO_ACCOUNTS.LOST_FOUND_MANAGER.email,
@@ -501,7 +501,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       itemTitle: 'Umbrella',
       description:
         'Lost a plain umbrella with a wooden handle in the library lobby on the rainy day. It has a black strap and a small white scratch.',
-      privateIdentificationDetails: 'Wooden handle with a small white scratch and a black strap.',
+      privateIdentificationDetails: 'يد خشب عليها خدش أبيض صغير وحزام أسود.',
       category: 'Other',
       color: 'Navy blue',
       reporterEmail: DEMO_STUDENT_EMAIL,
@@ -523,7 +523,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       itemTitle: 'Polka dot umbrella found',
       description:
         'Found a navy polka dot umbrella with white dots and a plastic handle by the library entrance. Left it with security.',
-      privateIdentificationDetails: 'White polka dots, a black plastic handle and a torn hanging loop.',
+      privateIdentificationDetails: 'نقط بيضا ويد بلاستيك سودا وحلقة تعليق مقطوعة.',
       category: 'Other',
       color: 'Navy blue',
       reporterEmail: DEMO_ACCOUNTS.LOST_FOUND_MANAGER.email,
@@ -545,7 +545,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'My student ID card went missing in the lecture hall corridor of the humanities building. It is in a transparent holder.',
       privateIdentificationDetails:
-        'Student ID 2023-1187 issued to Sara Mahmoud and a small passport photo inside the holder.',
+        'كارنيه طالب رقم 2023-1187 باسم سارة محمود وصورة شخصية صغيرة جوه الحافظة.',
       category: 'Documents',
       reporterEmail: EXTRA_STUDENT_EMAILS[0]!,
       building: 'Humanities',
@@ -566,7 +566,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Found a university ID card in a clear holder on the floor of the humanities corridor. Handed it to the faculty reception.',
       privateIdentificationDetails:
-        'Student ID 2023-1187 issued to Sara Mahmoud and a small passport photo inside the holder.',
+        'كارنيه طالب رقم 2023-1187 باسم سارة محمود وصورة شخصية صغيرة جوه الحافظة.',
       category: 'Documents',
       reporterEmail: DEMO_ACCOUNTS.LOST_FOUND_MANAGER.email,
       building: 'Humanities',
@@ -587,7 +587,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       itemTitle: 'Grey hoodie',
       description:
         'Left my grey hoodie in the engineering study room. It has a small ink stain on the sleeve and the drawstring is missing on the left side.',
-      privateIdentificationDetails: 'Drawstring missing on the left side and an ink stain on the cuff.',
+      privateIdentificationDetails: 'الرباط الشمال ناقص وفيه بقعة حبر على الكم.',
       category: 'Clothing',
       color: 'Grey',
       reporterEmail: EXTRA_STUDENT_EMAILS[1]!,
@@ -609,7 +609,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       itemTitle: 'Grey sweatshirt left behind',
       description:
         'Found a grey sweatshirt on a chair in the engineering study room. There is an ink stain on the sleeve and a missing drawstring.',
-      privateIdentificationDetails: 'Drawstring missing on the left side and an ink stain on the cuff.',
+      privateIdentificationDetails: 'الرباط الشمال ناقص وفيه بقعة حبر على الكم.',
       category: 'Clothing',
       color: 'Grey',
       reporterEmail: DEMO_ACCOUNTS.LOST_FOUND_MANAGER.email,
@@ -630,7 +630,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       itemTitle: 'Data structures book',
       description:
         'Lost my data structures textbook in the library reading room. The name Omar Khaled is written inside the cover and chapter four is highlighted.',
-      privateIdentificationDetails: 'Name Omar Khaled inside the cover and highlighted chapter 4.',
+      privateIdentificationDetails: 'اسم عمر خالد جوه الغلاف والفصل الرابع متعلم عليه.',
       category: 'Books',
       reporterEmail: EXTRA_STUDENT_EMAILS[1]!,
       building: 'Administration',
@@ -650,7 +650,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       itemTitle: 'Data Structures textbook found',
       description:
         'Found a data structures textbook left on a desk in the library reading room after closing. The name Omar Khaled is written inside.',
-      privateIdentificationDetails: 'Name Omar Khaled inside the cover and highlighted chapter 4.',
+      privateIdentificationDetails: 'اسم عمر خالد جوه الغلاف والفصل الرابع متعلم عليه.',
       category: 'Books',
       reporterEmail: DEMO_ACCOUNTS.LOST_FOUND_MANAGER.email,
       building: 'Administration',
@@ -671,7 +671,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       itemTitle: 'USB stick 32 GB',
       description:
         'Lost a black USB stick with a red cap near the computer lab printers. It has my graduation project files on it.',
-      privateIdentificationDetails: 'Serial ending 7461 and a red plastic cap.',
+      privateIdentificationDetails: 'الرقم التسلسلي بينتهي بـ7461 وغطا بلاستيك أحمر.',
       category: 'Electronics',
       color: 'Black',
       reporterEmail: DEMO_STUDENT_EMAIL,
@@ -693,7 +693,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       itemTitle: 'Kingston USB 32GB',
       description:
         'Found a black Kingston 32GB USB stick with a red cap by the computer lab printers.',
-      privateIdentificationDetails: 'Serial ending 7461 and a red plastic cap.',
+      privateIdentificationDetails: 'الرقم التسلسلي بينتهي بـ7461 وغطا بلاستيك أحمر.',
       category: 'Electronics',
       color: 'Black',
       brand: 'Kingston',
@@ -718,7 +718,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Lost my black Sony headphones in a grey case at the engineering workshops break area. Inside the case there is a charging cable and a small blue sticker.',
       privateIdentificationDetails:
-        'Small blue sticker inside the case lid and a spare USB-C cable tucked in the mesh pocket.',
+        'ملصق أزرق صغير جوه غطا العلبة وكابل USB-C احتياطي في الجيب الشبكي.',
       category: 'Headphones',
       color: 'Black',
       brand: 'Sony',
@@ -743,7 +743,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Found black Sony WH-CH720N headphones in a grey case at the engineering workshops security point, with a charging cable and a blue sticker.',
       privateIdentificationDetails:
-        'Small blue sticker inside the case lid and a spare USB-C cable tucked in the mesh pocket.',
+        'ملصق أزرق صغير جوه غطا العلبة وكابل USB-C احتياطي في الجيب الشبكي.',
       category: 'Headphones',
       color: 'Black',
       brand: 'Sony',
@@ -767,7 +767,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'My brown leather wallet went missing in the indoor sports hall stands. It holds a library card, transit cards and a folded train ticket.',
       privateIdentificationDetails:
-        'Library barcode ending 319 and a folded train ticket in the side slot.',
+        'باركود المكتبة بينتهي بـ319 وتذكرة قطر مطوية في الجيب الجانبي.',
       category: 'Wallets',
       color: 'Brown',
       reporterEmail: EXTRA_STUDENT_EMAILS[2]!,
@@ -790,7 +790,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Found a brown natural leather wallet by the sports hall stands entrance, with a library card and transit cards inside.',
       privateIdentificationDetails:
-        'Library barcode ending 319 and a folded train ticket in the side slot.',
+        'باركود المكتبة بينتهي بـ319 وتذكرة قطر مطوية في الجيب الجانبي.',
       category: 'Wallets',
       color: 'Brown',
       reporterEmail: DEMO_ACCOUNTS.LOST_FOUND_MANAGER.email,
@@ -814,7 +814,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Lost a Casio scientific calculator with a sliding cover in Engineering Lecture Hall 3. The initials T.N. are etched on its back.',
       privateIdentificationDetails:
-        'Initials T.N. etched on the back sliding cover and yellow tape mark on the side.',
+        'حروف T.N. محفورة على الغطا المنزلق الخلفي وعلامة شريط أصفر على الجنب.',
       category: 'Electronics',
       color: 'Black',
       brand: 'Casio',
@@ -839,7 +839,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Found a Casio fx-991ARX calculator on the podium of Engineering Lecture Hall 3, with T.N. etched on the back and a sliding cover.',
       privateIdentificationDetails:
-        'Initials T.N. etched on the back sliding cover and yellow tape mark on the side.',
+        'حروف T.N. محفورة على الغطا المنزلق الخلفي وعلامة شريط أصفر على الجنب.',
       category: 'Electronics',
       color: 'Black',
       brand: 'Casio',
@@ -864,7 +864,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Found a Lenovo 65W laptop charger plugged into a socket in the Administration quiet study zone.',
       privateIdentificationDetails:
-        'Velcro strap with silver fabric tag and serial ending 902B.',
+        'حزام فيلكرو عليه بطاقة قماش فضية والرقم التسلسلي بينتهي بـ902B.',
       category: 'Laptops',
       color: 'Black',
       brand: 'Lenovo',
@@ -888,7 +888,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       description:
         'Found black-framed prescription glasses inside a black hard case in the Medical Complex waiting area and handed them to security.',
       privateIdentificationDetails:
-        'Microfiber cloth printed with optical shop logo inside the case.',
+        'قطعة قماش مايكروفايبر عليها شعار محل نظارات جوه العلبة.',
       category: 'Accessories',
       color: 'Black',
       reporterEmail: DEMO_STUDENT_EMAIL,
@@ -993,9 +993,9 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       claimDescription:
         'This is my backpack. I left it on the bench outside Lab 204 and realised it was missing after the lecture.',
       identifyingDetailsProvided:
-        'My initials are under the flap and there is a blue keychain in the front pocket.',
+        'حروفي تحت الغطا وفيه ميدالية مفاتيح زرقا في الجيب الأمامي.',
       status: 'UNDER_VERIFICATION',
-      verificationNotes: 'Initials and keychain checked against the private details on the found report.',
+      verificationNotes: 'تمت مراجعة الحروف والميدالية مقابل التفاصيل الخاصة في بلاغ العثور.',
       reviewed: true,
     },
     {
@@ -1007,7 +1007,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       claimDescription:
         'I lost my silver iPhone near the medical entrance. It has a clear case and a photo of my cat on the lock screen.',
       identifyingDetailsProvided:
-        'The IMEI ends in 4812 and there is a small crack on the bottom corner.',
+        'رقم IMEI بينتهي بـ4812 وفيه شرخ صغير في الركن اللي تحت.',
       status: 'PENDING_REVIEW',
       reviewed: false,
     },
@@ -1020,9 +1020,9 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       claimDescription:
         'This is my student ID card. It slipped out of my folder somewhere in the humanities corridor.',
       identifyingDetailsProvided:
-        'The card is issued to Sara Mahmoud and the holder contains my passport photo.',
+        'الكارنيه باسم سارة محمود والحافظة فيها صورتي الشخصية.',
       status: 'APPROVED',
-      verificationNotes: 'Photo and student number matched.',
+      verificationNotes: 'الصورة ورقم الطالب طابقوا.',
       reviewed: true,
     },
     {
@@ -1034,9 +1034,9 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       claimantEmail: EXTRA_STUDENT_EMAILS[0]!,
       claimDescription:
         'These are my keys. I lost them at the humanities gate and the red tag has my initials on it.',
-      identifyingDetailsProvided: 'Red tag marked M.A. and a brass bicycle key.',
+      identifyingDetailsProvided: 'بطاقة حمرا عليها M.A. ومفتاح عجلة نحاس.',
       status: 'COMPLETED',
-      verificationNotes: 'Keys matched the description and the owner collected them.',
+      verificationNotes: 'المفاتيح طابقت الوصف وصاحبها استلمها.',
       reviewed: true,
       handover: {
         receivedByName: 'Sara Mahmoud',
@@ -1056,7 +1056,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       claimantEmail: EXTRA_STUDENT_EMAILS[1]!,
       claimDescription:
         'I think this umbrella is mine. I lost a navy blue one somewhere around the library last week.',
-      identifyingDetailsProvided: 'It is navy blue with a wooden handle.',
+      identifyingDetailsProvided: 'لونها كحلي ويدها خشب.',
       status: 'REJECTED',
       rejectionReason:
         'The identifying details did not match the private details on the found report.',
@@ -1072,9 +1072,9 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       claimDescription:
         'These are my Sony wireless headphones left in the workshops break area with a blue sticker inside the case.',
       identifyingDetailsProvided:
-        'Small blue sticker under the lid and a spare USB-C cable inside the mesh pocket.',
+        'ملصق أزرق صغير تحت الغطا وكابل USB-C احتياطي جوه الجيب الشبكي.',
       status: 'UNDER_VERIFICATION',
-      verificationNotes: 'Blue sticker and spare cable confirmed; final pickup slot scheduled.',
+      verificationNotes: 'تم تأكيد الملصق الأزرق والكابل الاحتياطي، واتحدد معاد الاستلام النهائي.',
       reviewed: true,
       createdDaysAgo: 3,
     },
@@ -1088,9 +1088,9 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       claimDescription:
         'Lost my brown leather wallet in the sports hall stands containing my library card and train ticket.',
       identifyingDetailsProvided:
-        'Library barcode ends in 319 and there is a folded ticket in the side pocket.',
+        'باركود المكتبة بينتهي بـ319 وفيه تذكرة مطوية في الجيب الجانبي.',
       status: 'COMPLETED',
-      verificationNotes: 'Library card barcode verified and wallet handed over to owner.',
+      verificationNotes: 'تم التحقق من باركود كارنيه المكتبة وتسليم المحفظة لصاحبها.',
       reviewed: true,
       createdDaysAgo: 3,
       handover: {
@@ -1110,9 +1110,9 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       claimDescription:
         'That Lenovo 65W charger is mine — left in the quiet study zone with a silver-tagged velcro strap.',
       identifyingDetailsProvided:
-        'Velcro strap with silver fabric tag and adapter serial ending 902B.',
+        'حزام فيلكرو عليه بطاقة قماش فضية والرقم التسلسلي للشاحن بينتهي بـ902B.',
       status: 'APPROVED',
-      verificationNotes: 'Serial ending 902B verified; approved for desk handover.',
+      verificationNotes: 'تم التحقق من الرقم التسلسلي اللي بينتهي بـ902B، واتعتمد التسليم من المكتب.',
       reviewed: true,
       createdDaysAgo: 2,
     },
@@ -1125,7 +1125,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       claimDescription:
         'My grey hoodie left in Study Room 2 — missing the left drawstring with a small cuff ink stain.',
       identifyingDetailsProvided:
-        'Missing left drawstring and blue pen mark near the cuff seam.',
+        'الرباط الشمال ناقص وعلامة قلم أزرق جنب خياطة الكم.',
       status: 'PENDING_REVIEW',
       reviewed: false,
       createdDaysAgo: 2,
@@ -1290,7 +1290,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
           'تم الإبلاغ عن فقدانه داخل الحرم الجامعي، وتمت مطابقته لاحقاً مع بلاغ عثور وأُعيد إلى صاحبه بعد التحقق.',
         ),
         privateIdentificationDetails:
-          'Verified against the owner description at the Lost & Found office.',
+          'تم التحقق مقابل وصف صاحب الغرض في مكتب المفقودات.',
         category: pair.category,
         color: pair.color,
         colorAr: pair.colorAr,
@@ -1338,7 +1338,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
           'وُجد داخل الحرم الجامعي وسُلّم إلى مكتب المفقودات، ثم استلمه صاحبه بعد التحقق من الملكية.',
         ),
         privateIdentificationDetails:
-          'Verified against the owner description at the Lost & Found office.',
+          'تم التحقق مقابل وصف صاحب الغرض في مكتب المفقودات.',
         category: pair.category,
         color: pair.color,
         colorAr: pair.colorAr,
@@ -1382,12 +1382,12 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       claimDescriptionAr:
         'هذا الغرض يخصني؛ أبلغت عن فقدانه وأستطيع وصف علاماته المميزة.',
       identifyingDetailsProvided:
-        'Owner described the item contents and marks matching the private details on the found report.',
+        'صاحب الغرض وصف محتوياته وعلاماته مطابقة للتفاصيل الخاصة في بلاغ العثور.',
       supportingEvidence: [],
       status: 'COMPLETED' as const,
       activeClaimKey: undefined,
       approvedItemKey: undefined,
-      verificationNotes: 'Ownership verified against the private details on both reports.',
+      verificationNotes: 'تم التحقق من الملكية مقابل التفاصيل الخاصة في البلاغين.',
       verificationNotesAr: 'تم التحقق من الملكية مقابل التفاصيل الخاصة في البلاغين.',
       rejectionReason: undefined,
       rejectionReasonAr: undefined,
@@ -1434,7 +1434,7 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
           : 'وُجد داخل الحرم الجامعي واحتُفظ به في مكتب المفقودات، وأُغلق البلاغ بعد انتهاء فترة الاحتفاظ.',
       ),
       privateIdentificationDetails:
-        'Verified against the owner description at the Lost & Found office.',
+        'تم التحقق مقابل وصف صاحب الغرض في مكتب المفقودات.',
       category: single.category,
       color: undefined,
       colorAr: undefined,
@@ -1673,7 +1673,10 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
           en: workshopsMainLoc.floor,
           ar: workshopsMainLoc.floorAr ?? workshopsMainLoc.floor,
         },
-        room: workshopsMainLoc.room,
+        room: {
+          en: workshopsMainLoc.room,
+          ar: workshopsMainLoc.roomAr ?? workshopsMainLoc.room,
+        },
       },
       metadata: { building: workshopsMainLoc.buildingName },
       createdAt: hoursAgo(10),
