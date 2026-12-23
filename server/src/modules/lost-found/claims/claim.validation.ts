@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CLAIM_STATUSES } from '../../../config/constants';
+import { ENGLISH_NAME_MESSAGE, ENGLISH_NAME_RE } from '../../../shared/utils/englishName';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Id is not valid');
 
@@ -66,7 +67,8 @@ export const handoverClaimSchema = z.object({
     .string()
     .trim()
     .min(2, 'Enter who received the item')
-    .max(120, 'Received by must be 120 characters or fewer'),
+    .max(120, 'Received by must be 120 characters or fewer')
+    .regex(ENGLISH_NAME_RE, ENGLISH_NAME_MESSAGE),
   notes: z
     .string()
     .trim()

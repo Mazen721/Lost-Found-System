@@ -85,7 +85,6 @@ export const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as con
 export interface DemoAccount {
   email: string;
   name: string;
-  nameAr: string;
   department: string;
   departmentAr?: string;
 }
@@ -94,28 +93,24 @@ export const DEMO_ACCOUNTS: Record<Role, DemoAccount> = {
   SUPER_ADMIN: {
     email: 't.elshenawy@mansnu.edu.eg',
     name: 'Eng. Tarek El-Shenawy',
-    nameAr: 'م. طارق الشناوي',
     department: 'Information Technology & Digital Transformation Unit',
     departmentAr: 'وحدة تكنولوجيا المعلومات والتحول الرقمي',
   },
   LOST_FOUND_MANAGER: {
     email: 'a.eldesouky@mansnu.edu.eg',
     name: 'Ahmed El-Desouky',
-    nameAr: 'أ. أحمد الدسوقي',
     department: 'University Security, Safety & Lost and Found Office',
     departmentAr: 'إدارة الأمن الجامعي والسلامة — مكتب المفقودات',
   },
   STUDENT: {
     email: 'youssef.elashry@std.mansnu.edu.eg',
     name: 'Youssef El-Ashry',
-    nameAr: 'يوسف العشري',
     department: 'Faculty of Engineering (Level 3 Mechatronics)',
     departmentAr: 'كلية الهندسة (المستوى الثالث — ميكاترونكس)',
   },
   EMPLOYEE: {
     email: 'm.kamal@mansnu.edu.eg',
     name: 'Mostafa Kamal',
-    nameAr: 'مصطفى كمال',
     department: 'Student Affairs Department',
     departmentAr: 'إدارة شئون الطلاب',
   },

@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { claimsApi } from '@/features/lost-found/claims/claimsApi';
 import { getErrorMessage } from '@/lib/api';
+import { isEnglishName } from '@/lib/englishName';
 import { invalidateLostFoundCaches } from '@/lib/queryInvalidation';
 import type { ClaimRecord } from '@/types/claims';
 
@@ -64,6 +65,10 @@ export function HandoverDialog({ claim, open, onOpenChange }: HandoverDialogProp
       setNameError(t('validation.fieldRequired', { field: t('claims.receivedByName') }));
       return;
     }
+    if (!isEnglishName(receivedByName)) {
+      setNameError(t('validation.nameEnglishOnly'));
+      return;
+    }
     setNameError(null);
     handoverMutation.mutate();
   }
@@ -97,6 +102,7 @@ export function HandoverDialog({ claim, open, onOpenChange }: HandoverDialogProp
             maxLength={120}
             onChange={(event) => setReceivedByName(event.target.value)}
             placeholder={t('claims.receivedByNamePlaceholder')}
+            dir="ltr"
             aria-invalid={Boolean(nameError)}
           />
         </FormField>

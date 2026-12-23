@@ -113,7 +113,7 @@ export function AppShell() {
   useEffect(() => {
     const titleKey = resolveRouteTitleKey(location.pathname);
     const pageTitle = titleKey ? t(titleKey) : null;
-    document.title = pageTitle ? `${pageTitle} — ${t('meta.tagline')}` : t('meta.title');
+    document.title = pageTitle ? `${pageTitle} — ${t('meta.fullName')}` : t('meta.title');
   }, [location.pathname, t]);
 
   useEffect(() => {

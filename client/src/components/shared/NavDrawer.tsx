@@ -45,7 +45,7 @@ export function NavDrawer({ open, onOpenChange }: NavDrawerProps) {
         className="fixed inset-y-0 start-0 left-auto top-0 flex h-full w-[86%] max-w-[302px] max-h-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 border-e border-sidebar-border bg-sidebar p-0 text-sidebar-foreground sm:rounded-none"
       >
         <DialogTitle className="sr-only">{t('nav.menu')}</DialogTitle>
-        <DialogDescription className="sr-only">{t('meta.tagline')}</DialogDescription>
+        <DialogDescription className="sr-only">{t('meta.fullName')}</DialogDescription>
 
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-sidebar-border px-5 py-4">
           <BrandMark inverted portal />

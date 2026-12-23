@@ -29,7 +29,6 @@ export interface DemoDataCounts {
 const EXTRA_STUDENTS = [
   {
     name: 'Sara Mahmoud',
-    nameAr: 'سارة محمود',
     email: 'sara.mahmoud@std.mansnu.edu.eg',
     department: 'Faculty of Economics and Business Administration',
     departmentAr: 'كلية الاقتصاد وإدارة الأعمال',
@@ -38,7 +37,6 @@ const EXTRA_STUDENTS = [
   },
   {
     name: 'Omar Khaled',
-    nameAr: 'عمر خالد',
     email: 'omar.khaled@std.mansnu.edu.eg',
     department: 'Faculty of Medicine and Surgery',
     departmentAr: 'كلية الطب والجراحة',
@@ -47,7 +45,6 @@ const EXTRA_STUDENTS = [
   },
   {
     name: 'Dr. Noha El-Gayar',
-    nameAr: 'د. نهى الجيار',
     email: 'n.elgayar@mansnu.edu.eg',
     department: 'Faculty of Engineering',
     departmentAr: 'كلية الهندسة',
@@ -56,7 +53,6 @@ const EXTRA_STUDENTS = [
   },
   {
     name: 'Mariam El-Menshawy',
-    nameAr: 'مريم المنشاوي',
     email: 'mariam.elmenshawy@std.mansnu.edu.eg',
     department: 'Faculty of Dentistry',
     departmentAr: 'كلية طب الفم والأسنان',
@@ -65,7 +61,6 @@ const EXTRA_STUDENTS = [
   },
   {
     name: 'Eng. Adel El-Masry',
-    nameAr: 'م. عادل المصري',
     email: 'a.elmasry@mansnu.edu.eg',
     department: 'Faculty of Pharmacy (Former Lab Coordinator)',
     departmentAr: 'كلية الصيدلة (منسق معامل سابق)',
@@ -199,7 +194,6 @@ interface ClaimSpec {
   reviewed: boolean;
   handover?: {
     receivedByName: string;
-    receivedByNameAr?: string;
     notes?: string;
     notesAr?: string;
     handedOverAt: Date;
@@ -1040,7 +1034,6 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       reviewed: true,
       handover: {
         receivedByName: 'Sara Mahmoud',
-        receivedByNameAr: 'سارة محمود',
         notes: 'Student ID checked and signed at the security office.',
         notesAr: 'تم التحقق من البطاقة الجامعية والتوقيع في مكتب الأمن.',
         handedOverAt: daysAgo(2, 15),
@@ -1095,7 +1088,6 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       createdDaysAgo: 3,
       handover: {
         receivedByName: 'Mariam Hassan',
-        receivedByNameAr: 'مريم حسن',
         notes: 'National ID and library barcode matched at Lost & Found office.',
         notesAr: 'تم مطابقة الهوية وباركود المكتبة بمكتب المفقودات.',
         handedOverAt: daysAgo(2, 14),
@@ -1163,7 +1155,6 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       handover: spec.handover
         ? {
             receivedByName: spec.handover.receivedByName,
-            receivedByNameAr: spec.handover.receivedByNameAr,
             handedOverBy: managerId,
             notes: spec.handover.notes,
             notesAr: spec.handover.notesAr,
@@ -1194,9 +1185,9 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
     'n.elgayar@mansnu.edu.eg',
   ];
 
-  const userDisplayName = (email: string): { name: string; nameAr?: string } => {
+  const userDisplayName = (email: string): { name: string } => {
     const user = users.find((entry) => entry.email === email);
-    return { name: user?.name ?? email, nameAr: user?.nameAr };
+    return { name: user?.name ?? email };
   };
 
   interface HistoricalPair {
@@ -1395,7 +1386,6 @@ export async function seedDemoData(passwordHash: string): Promise<DemoDataCounts
       reviewedAt: daysAgo(pair.daysAgo - 4),
       handover: {
         receivedByName: claimant.name,
-        receivedByNameAr: claimant.nameAr,
         handedOverBy: managerId,
         notes: 'Handed over at the Lost & Found office after ID check.',
         notesAr: 'تم التسليم في مكتب المفقودات بعد التحقق من الهوية.',

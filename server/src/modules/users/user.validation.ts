@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ROLES } from '../../config/constants';
+import { ENGLISH_NAME_MESSAGE, ENGLISH_NAME_RE } from '../../shared/utils/englishName';
 
 const email = z
   .string()
@@ -8,7 +9,19 @@ const email = z
   .email('Enter a valid email address')
   .max(254);
 
-const name = z.string().trim().min(2, 'Name is required').max(120);
+const name = z
+  .string()
+  .trim()
+  .min(2, 'Name is required')
+  .max(120)
+  .regex(ENGLISH_NAME_RE, ENGLISH_NAME_MESSAGE);
+
+// Arabic person names are no longer accepted (names standardized in
+// English); empty/null stays allowed so legacy values can be cleared.
+const noArabicName = <T extends z.ZodTypeAny>(schema: T) =>
+  schema.refine((value) => value === undefined || value === null || value === '', {
+    message: ENGLISH_NAME_MESSAGE,
+  });
 
 const password = z
   .string()
@@ -37,7 +50,7 @@ const clearableText = (max: number) =>
 
 export const createUserSchema = z.object({
   name,
-  nameAr: optionalText(120),
+  nameAr: noArabicName(optionalText(120)),
   email,
   password,
   role: z.enum(ROLES),
@@ -49,7 +62,7 @@ export const createUserSchema = z.object({
 export const updateUserSchema = z
   .object({
     name,
-    nameAr: clearableText(120),
+    nameAr: noArabicName(clearableText(120)),
     email,
     role: z.enum(ROLES),
     department: clearableText(120),

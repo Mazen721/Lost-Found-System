@@ -78,6 +78,11 @@ export function resolveParams(
 export function tr<T extends object>(obj: T | null | undefined, field: keyof T & string): string {
   if (!obj) return '';
   const rec = obj as Record<string, unknown>;
+  // Person names are standardized in English only — never show the Arabic
+  // variant even if an old record still carries one.
+  if (field === 'name' || field === 'receivedByName') {
+    return (rec[field] as string | undefined) ?? '';
+  }
   return pickLang(rec[field] as string | undefined, rec[`${field}Ar`] as string | undefined);
 }
 

@@ -181,7 +181,10 @@ export function LoginPage() {
             id="login-heading"
             className="mt-3.5 text-[1.65rem] font-bold leading-tight tracking-[-0.02em] text-primary sm:text-[1.75rem]"
           >
-            {t('meta.tagline')}
+            <span dir="ltr" className="block">{t('meta.brand')}</span>
+            <span className="mt-0.5 block text-lg font-bold text-primary/85 sm:text-xl">
+              {t('meta.tagline')}
+            </span>
           </h1>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             {t('auth.loginSubtitle')}

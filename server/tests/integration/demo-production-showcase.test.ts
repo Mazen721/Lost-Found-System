@@ -59,7 +59,6 @@ beforeAll(async () => {
   const { User } = await import('../../src/modules/auth/user.model');
   await User.create({
     name: DEMO_ACCOUNTS.SUPER_ADMIN.name,
-    nameAr: DEMO_ACCOUNTS.SUPER_ADMIN.nameAr,
     email: DEMO_ACCOUNTS.SUPER_ADMIN.email,
     passwordHash: 'not-a-real-hash-demo-login-only',
     role: 'SUPER_ADMIN',

@@ -54,7 +54,7 @@ export function BrandMark({
             inverted ? 'text-sidebar-foreground' : 'text-foreground',
           )}
         >
-          {t('meta.tagline')}
+          <span dir="ltr">{t('meta.brand')}</span> {t('meta.tagline')}
         </p>
         <p
           className={cn(

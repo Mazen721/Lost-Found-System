@@ -557,7 +557,6 @@ describe('Wave 2 — admin safeguards, locations and staff notifications', () =>
       .set('Authorization', bearer('SUPER_ADMIN'))
       .send({
         name: 'Clearable Fields User',
-        nameAr: 'مستخدم للحقول',
         email: `clearable-${Date.now()}@mansnu.edu.eg`,
         password: 'CampusCare#2026',
         role: 'EMPLOYEE',

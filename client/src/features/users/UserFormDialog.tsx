@@ -22,6 +22,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { useAuth } from '@/features/auth/AuthContext';
 import { usersApi } from '@/features/users/usersApi';
 import { getErrorMessage } from '@/lib/api';
+import { ENGLISH_NAME_RE } from '@/lib/englishName';
 import { enumLabel } from '@/lib/labels';
 import { ROLES, type Role } from '@/types/auth';
 import type { UserRecord } from '@/types/users';
@@ -33,12 +34,8 @@ export function createUserFormSchema(t: TFunction, isEditing: boolean) {
         .string()
         .trim()
         .min(2, t('validation.fieldRequired', { field: t('users.name') }))
-        .max(120, t('validation.maxChars', { field: t('users.name'), max: 120 })),
-      nameAr: z
-        .string()
-        .trim()
-        .max(120, t('validation.maxChars', { field: t('users.nameAr'), max: 120 }))
-        .optional(),
+        .max(120, t('validation.maxChars', { field: t('users.name'), max: 120 }))
+        .regex(ENGLISH_NAME_RE, t('validation.nameEnglishOnly')),
       email: z
         .string()
         .trim()
@@ -98,7 +95,6 @@ export type UserFormValues = z.infer<UserFormSchema>;
 
 const EMPTY_VALUES: UserFormValues = {
   name: '',
-  nameAr: '',
   email: '',
   password: '',
   role: 'STUDENT',
@@ -140,7 +136,6 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
       user
         ? {
             name: user.name,
-            nameAr: user.nameAr ?? '',
             email: user.email,
             password: '',
             role: user.role,
@@ -155,7 +150,6 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
   const saveUser = useMutation({
     mutationFn: (values: UserFormValues) => {
       const name = values.name;
-      const nameAr = values.nameAr?.trim() ?? '';
       const email = values.email;
       const role = isEditingSelf && user ? user.role : values.role;
       const department = values.department?.trim() ?? '';
@@ -167,7 +161,7 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
         // explicitly present in the update payload (server removes them).
         return usersApi.update(user.id, {
           name,
-          nameAr,
+          nameAr: '',
           email,
           role,
           department,
@@ -178,7 +172,6 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
 
       return usersApi.create({
         name,
-        nameAr: nameAr || undefined,
         email,
         role,
         department: department || undefined,
@@ -234,16 +227,6 @@ export function UserFormDialog({ open, onOpenChange, user }: UserFormDialogProps
               />
             </FormField>
 
-            <FormField id="user-name-ar" label={t('users.nameAr')} error={errors.nameAr?.message}>
-              <Input
-                id="user-name-ar"
-                placeholder={t('users.nameArPlaceholder')}
-                autoComplete="name"
-                dir="rtl"
-                aria-invalid={Boolean(errors.nameAr)}
-                {...register('nameAr')}
-              />
-            </FormField>
 
             <FormField id="user-email" label={t('auth.email')} error={errors.email?.message} required>
               <Input

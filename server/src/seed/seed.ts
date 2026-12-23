@@ -199,7 +199,6 @@ function buildSeedUsers(): SeedUser[] {
     const account = DEMO_ACCOUNTS[role];
     return {
       name: account.name,
-      nameAr: account.nameAr,
       email: account.email,
       role,
       department: account.department,
@@ -326,7 +325,7 @@ export async function seedDatabase(options: SeedOptions = {}): Promise<SeedRepor
       console.log('Demo accounts:');
       for (const role of ROLES) {
         const account = DEMO_ACCOUNTS[role];
-        console.log(`  ${role.padEnd(20)} ${account.email.padEnd(28)} ${account.name} (${account.nameAr})`);
+        console.log(`  ${role.padEnd(20)} ${account.email.padEnd(28)} ${account.name}`);
       }
       console.log('');
     }
